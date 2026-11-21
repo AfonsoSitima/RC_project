@@ -3,6 +3,7 @@
 #include <string>
 #include <iostream>
 #include <iostream>
+#include <fstream>
 
 using namespace std;
 
@@ -45,4 +46,103 @@ void argument_handler(int argc, char* argv[], string *peerport, string *DSIP, st
     }
     if (*DSIP == "") *DSIP = STANDARD_DSIP;
     if (*DSport == "") *DSport = STANDARD_DSPORT;
+}
+
+bool is_file(string filename) {
+    if (filename.length() < 1 || filename.length() > 24) {
+        cerr << "Erro: Tamanho do nome do ficheiro inválido!" << endl;
+        return false;
+    }
+
+    ssize_t dot = filename.find('.');
+    if (dot == string::npos){
+        cerr << "Erro: Filename inválido!" << endl;
+        return false;
+    }
+
+    if (dot != filename.find_last_of('.') || dot == 0) {
+        cerr << "Erro: Filename inválido!" << endl;
+        return false;
+    }
+
+    if (filename.length() != dot + 4) {
+        cerr << "Erro: Filename inválido!" << endl;
+        return false;
+    }
+
+    for (int i = 0; i < filename.length(); i++ ) {
+        if (dot < i && !isalnum(filename[i])) {
+            cerr << "Erro: Filename inválido!" << endl;
+            return false;
+        }
+        else if (!isalnum(filename[i]) && filename[i] != '_' && filename[i] != '-' && filename[i] != '.') {
+            cerr << "Erro: Filename inválido!" << endl;
+            return false;
+        }
+    }
+}
+
+bool read_file(string& filename, char* Fdata, ssize_t size) {
+    std::ifstream file(filename, std::ios::binary);
+    if (!file) {
+        std::cerr << "Não foi possível abrir o ficheiro\n";
+        return false;
+    }
+
+    ssize_t tamanho = filesystem::file_size(filename);
+
+    if (tamanho > size) {
+        std::cerr << "O ficheiro é maior do que o buffer\n";
+        return false;
+    }
+
+    if (!file.read(Fdata, tamanho)) {
+        std::cerr << "Não foi possível ler o ficheiro completo\n";
+        return false;
+    }
+
+    return true;
+}
+
+bool write_file(string& filename, char* Fdata, ssize_t size) {
+    ofstream file(filename, std::ios::binary);
+    if (!file) {
+        return false;
+    }
+
+    file.write(Fdata, size);
+    file.close();
+    return !file;
+}
+
+bool writeTCP(int fd, char* mensage) {
+    char *ptr = mensage;
+    ssize_t n;
+    while ((n = write(fd, ptr, strlen(ptr))) < strlen(ptr)) {
+        if (n == -1) {
+        cerr << "Erro: Não foi possível contactar o DS.\n";
+        close(fd);
+        return false;
+        }
+        ptr += n;
+    }
+
+}
+
+bool readTCP(int fd, char* buffer) {
+    char *ptr = buffer;
+    ssize_t i;
+    do {
+        i = read(fd, ptr, 64);
+        if (i == -1) {
+            cerr << "Erro: Não foi possível receber resposta do DS.\n";
+            close(fd);
+            return false;
+        }
+        ptr += i;
+        if (i == 0) {
+            *ptr = '\0';
+            break;
+        }
+    } while (*ptr != '\n' and *ptr != '\0');
 }

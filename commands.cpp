@@ -539,6 +539,88 @@ bool versions(istringstream& iss, struct addrinfo *res) {
 
 }
 
+bool where(istringstream& iss, int fd, struct addrinfo *res) {
+    string filename, UID, extra;
+    char buffer[128], message[32], status[10], ip[64], port[10];
+    ssize_t n;
+    struct sockaddr_in addr;
+    socklen_t addrlen;
+
+    if (!(iss >> filename >> UID)) {
+        cerr << "Erro: Não intruduziu todos os parametros necessários!" << endl;
+        return false;
+    }
+
+    if (iss >> extra) {
+        cerr << "Erro: Introduziu parametros a mais!" << endl;
+        return false;
+    }
+
+    if (UID.length() != 6 || !only_digits(UID.c_str())) {
+        cerr << "Erro: UID inválido!" << endl;
+        return false;
+    } 
+
+    if (filename.length() < 1 || filename.length() > 24) {
+        cerr << "Erro: Tamanho do nome do ficheiro inválido!" << endl;
+        return false;
+    }
+
+    ssize_t dot = filename.find('.');
+    if (dot == string::npos){
+        cerr << "Erro: Filename inválido!" << endl;
+        return false;
+    }
+
+    if (dot != filename.find_last_of('.') || dot == 0) {
+        cerr << "Erro: Filename inválido!" << endl;
+        return false;
+    }
+
+    if (filename.length() != dot + 4) {
+        cerr << "Erro: Filename inválido!" << endl;
+        return false;
+    }
+
+    for (int i = 0; i < filename.length(); i++ ) {
+        if (dot < i && !isalnum(filename[i])) {
+            cerr << "Erro: Filename inválido!" << endl;
+            return false;
+        }
+        else if (!isalnum(filename[i]) && filename[i] != '_' && filename[i] != '-' && filename[i] != '.') {
+            cerr << "Erro: Filename inválido!" << endl;
+            return false;
+        }
+    }
+
+    snprintf(message, sizeof(message), "WHR %s %s \n", filename.c_str(), UID.c_str());
+    n = sendto(fd, message, strlen(message), 0, res->ai_addr, res->ai_addrlen);
+    if (n == -1) {
+        cerr << "Erro: Não foi possível enviar o comando de login!" << endl;
+        return false;
+    } 
+
+    n = recvfrom(fd, buffer, 128, 0, (struct sockaddr*) &addr, &addrlen);
+    if (n == -1) {
+        cerr << "Erro: Não foi possível receber resposta do DS!" << endl;
+        return false;
+    } 
+    if (n >= 0) {buffer[n] = '\0';}
+
+    if (!strcmp(buffer, "ERR")) {
+        cerr << "Erro: Comunicação com o servidor não foi bem sucedida!\n";
+        return false;
+    }
+
+    sscanf(buffer, "RWH %s %s %s", status, ip, port);
+    if (!strcmp(status, "OK")) {
+        cout << "Ficheiro disponível no ip e porta " << ip << ":" << port << endl;
+    }
+    else if (!strcmp(status, "NOK")) cout << "Ficheiro indisponível!\n";
+    else if (!strcmp(status, "ERR")) cout << "Erro: Sintaxe da messagem está errado\n";
+    return true;
+}
+
 void help() {
     cout << "Available commands:\n"
          << "  login <UID> <password>\n"

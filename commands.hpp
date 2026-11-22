@@ -20,6 +20,7 @@ bool publishFile(istringstream& iss, User* user, int fd, struct addrinfo *res);
 bool removeFile(istringstream& iss, User* user, int fd, struct addrinfo *res);
 bool list(istringstream& iss, int fd, struct addrinfo *res);
 bool versions(istringstream& iss, struct addrinfo *res);
+bool where(istringstream& iss, int fd, struct addrinfo *res);
 void help();
 
 #endif

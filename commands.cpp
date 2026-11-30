@@ -501,10 +501,10 @@ Ip_port where(int fd, struct addrinfo *res, string filename) {
 }
 
 bool getFile(istringstream& iss, int fd_udp, struct addrinfo *res_udp) {
-    string filename, extra, Fsize, label, publication_time, availability, ign;
-    ssize_t n;
+    string filename, extra, label, publication_time, availability, ign;
+    ssize_t n, Fsize;
     struct addrinfo hints, *res_tcp;
-    char message[64], buffer[10240 + 32], status[8];
+    char message[64], buffer[10240 + 32], status[8], Fdata[10240 + 32];
     int fd_tcp, errcode;
     struct timeval timeout = {TIMEOUT, 0};
     Ip_port ip_port;
@@ -572,10 +572,11 @@ bool getFile(istringstream& iss, int fd_udp, struct addrinfo *res_udp) {
         return false;
     }
 
-    sscanf(buffer, "RGT %s", status);
+    sscanf(buffer, "RGT %s %zd %s", status, &Fsize, Fdata);
 
     if (!strcmp(status, "OK")) {
-        write_file(filename, buffer);
+        write_file(filename, Fdata, Fsize);
+        return true;
     }
     else if (!strcmp(status, "NOK")) cout << "Nenhum peer disponível para o ficheiro: " << filename << endl;
     else if (!strcmp(status, "ERR")) cout << "Erro de sintax no comando enviado.\n";
@@ -583,15 +584,14 @@ bool getFile(istringstream& iss, int fd_udp, struct addrinfo *res_udp) {
     return true;
 }
 
-/*
-bool peer_to_peerTCP() {
-    int fd, new_fd, errcode, count;
+
+bool peer_to_peerTCP(User* user) {
+    int fd, new_fd, errcode, n;
     char buffer[64], mensage[10240 + 32], FData[10240], filename[32], erro_msg[32];
-    ssize_t n, i;
     socklen_t addrlen;
     struct sockaddr_in addr;
     struct addrinfo hints, *res;
-    struct timeval timeout = {0, TCP_PTP_TIMEOUT};  // OU usar O_NONBLOCK (parece melhor prática)
+    struct timeval timeout = {TCP_TIMEOUT, 0};
     fd = socket(AF_INET, SOCK_STREAM, 0);
     if (fd == -1) {
         cerr << "Erro: Criação de socket UDP não foi bem sucedida!" << endl;
@@ -610,13 +610,17 @@ bool peer_to_peerTCP() {
     hints.ai_socktype=SOCK_STREAM;
     hints.ai_flags=AI_PASSIVE;
 
-    errcode = getaddrinfo(NULL, PORT, &hints, &res);
+    errcode = getaddrinfo(NULL, user->peerport.c_str(), &hints, &res);
     if(errcode!=0) {
         cerr << "Erro: errcode\n";
         exit(-1);
     }
 
-    n = bind(fd, res->ai_addr, res->ai_addrlen);
+    n = ::bind(fd, res->ai_addr, res->ai_addrlen);
+    if (n == -1) {
+        cerr << "Erro: bind\n";
+        exit(-1);
+    }
 
     if (listen(fd, 5) == -1) {
         cerr << "Erro: listen\n";
@@ -624,8 +628,7 @@ bool peer_to_peerTCP() {
     }
 
     addrlen = sizeof(addr);
-    if ((new_fd = accept(fd, (struct sockaddr*) &addr, &addrlen)) == -1) {      //em teoria bloqueia durante 2ms
-        //cerr << "Erro: accept\n";
+    if ((new_fd = accept(fd, (struct sockaddr*) &addr, &addrlen)) == -1) {
         return false;
     }
 
@@ -658,7 +661,8 @@ bool peer_to_peerTCP() {
         return false;
     }
 
-    read_file(filename, FData, 10240);
+    string name(filename);
+    read_file(name, FData, 10240);
     snprintf(mensage, sizeof(mensage), "RGT OK %ju %s\n",  filesystem::file_size(filename), FData);
     writeTCP(new_fd, mensage);
     // função de send e de ler
@@ -666,8 +670,10 @@ bool peer_to_peerTCP() {
     close(new_fd);
     freeaddrinfo(res);
     close(fd);
+    return true;
 }
-*/
+
+
 void help() {
     cout << "Available commands:\n"
          << "  login <UID> <password>\n"

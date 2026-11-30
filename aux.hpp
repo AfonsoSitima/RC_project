@@ -34,7 +34,7 @@ bool only_alnum(const char str[]);
 void argument_handler(int argc, char* argv[], string *peerport, string *DSIP, string *DSport);
 bool is_file(string filename);
 bool read_file(string& filename, char* Fdata, ssize_t size);
-bool write_file(string& filename, char* Fdata);
+bool write_file(string& filename, char* Fdata, ssize_t Fsize);
 bool writeTCP(int fd, char* message);
 bool readTCP(int fd, char* buffer);
 void socket_innit(int mode, int* fd, struct timeval timeout, struct addrinfo** res, const char* port, const char* ip = nullptr);

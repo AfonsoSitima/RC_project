@@ -89,34 +89,32 @@ bool is_file(string filename) {
 bool read_file(string& filename, char* Fdata, ssize_t size) {
     std::ifstream file(filename, std::ios::binary);
     if (!file) {
-        std::cerr << "Não foi possível abrir o ficheiro\n";
+        cerr << "Não foi possível abrir o ficheiro\n";
         return false;
     }
 
     ssize_t file_size = filesystem::file_size(filename);
 
     if (file_size > size) {
-        std::cerr << "O ficheiro é maior do que o buffer\n";
+        cerr << "O ficheiro é maior do que o buffer\n";
         return false;
     }
 
     if (!file.read(Fdata, file_size)) {
-        std::cerr << "Não foi possível ler o ficheiro completo\n";
+        cerr << "Não foi possível ler o ficheiro completo\n";
         return false;
     }
 
     return true;
 }
 
-bool write_file(string& filename, char* Fdata) {
+bool write_file(string& filename, char* Fdata, ssize_t Fsize) {
     ofstream file(filename, std::ios::binary);
     if (!file) {
         return false;
     }
     
-    ssize_t size = filesystem::file_size(filename);
-    
-    file.write(Fdata, size);
+    file.write(Fdata, Fsize);
     file.close();
     return !file;
 }

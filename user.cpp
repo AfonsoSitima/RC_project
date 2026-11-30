@@ -112,6 +112,9 @@ int main(int argc, char* argv[]) {
         else if (command == "versions") {
             versions(iss, res_tcp);
         }
+        else if (command == "get") {
+            getFile(iss, fd, res);
+        }
         else { help(); }
     }
 }

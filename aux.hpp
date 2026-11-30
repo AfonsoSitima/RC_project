@@ -4,6 +4,7 @@
 #include <cstring>
 #include <iostream>
 #include <filesystem>
+#include <unistd.h>
 
 using namespace std;
 
@@ -21,13 +22,18 @@ struct User {
     int login_state = 0;
 };
 
+struct Ip_port {
+    char ip[16] = {"-1"};
+    char port[6] = {"-1"};
+};
+
 bool only_digits(const char str[]);
 bool only_alnum(const char str[]);
-bool is_file(string filename);
 void argument_handler(int argc, char* argv[], string *peerport, string *DSIP, string *DSport);
+bool is_file(string filename);
 bool read_file(string& filename, char* Fdata, ssize_t size);
-bool write_file(string& filename, string& Fdata);
-bool writeTCP(int fd, char* mensage);
+bool write_file(string& filename, char* Fdata);
+bool writeTCP(int fd, char* message);
 bool readTCP(int fd, char* buffer);
 
 #endif

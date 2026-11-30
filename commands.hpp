@@ -9,6 +9,7 @@
 #include <sstream>
 #include <iostream>
 #include <filesystem>
+#include <optional>
 
 using namespace std;
 
@@ -19,8 +20,9 @@ bool exitUser(istringstream& iss, User* user, int fd, struct addrinfo *res, stru
 bool publishFile(istringstream& iss, User* user, int fd, struct addrinfo *res);
 bool removeFile(istringstream& iss, User* user, int fd, struct addrinfo *res);
 bool list(istringstream& iss, int fd, struct addrinfo *res);
-bool versions(istringstream& iss, struct addrinfo *res);
-bool where(istringstream& iss, int fd, struct addrinfo *res);
+bool versions(istringstream& iss, struct addrinfo *res, int mode = 0, string* UID_out = nullptr);
+bool getFile(istringstream& iss, int fd, struct addrinfo *res);
+Ip_port where(int fd, struct addrinfo *res, string filename);
 void help();
 
 #endif

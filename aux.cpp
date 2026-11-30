@@ -4,6 +4,7 @@
 #include <iostream>
 #include <iostream>
 #include <fstream>
+#include <unistd.h>
 
 using namespace std;
 
@@ -80,6 +81,7 @@ bool is_file(string filename) {
             return false;
         }
     }
+    return true;
 }
 
 bool read_file(string& filename, char* Fdata, ssize_t size) {
@@ -89,14 +91,14 @@ bool read_file(string& filename, char* Fdata, ssize_t size) {
         return false;
     }
 
-    ssize_t tamanho = filesystem::file_size(filename);
+    ssize_t file_size = filesystem::file_size(filename);
 
-    if (tamanho > size) {
+    if (file_size > size) {
         std::cerr << "O ficheiro é maior do que o buffer\n";
         return false;
     }
 
-    if (!file.read(Fdata, tamanho)) {
+    if (!file.read(Fdata, file_size)) {
         std::cerr << "Não foi possível ler o ficheiro completo\n";
         return false;
     }
@@ -104,19 +106,21 @@ bool read_file(string& filename, char* Fdata, ssize_t size) {
     return true;
 }
 
-bool write_file(string& filename, char* Fdata, ssize_t size) {
+bool write_file(string& filename, char* Fdata) {
     ofstream file(filename, std::ios::binary);
     if (!file) {
         return false;
     }
-
+    
+    ssize_t size = filesystem::file_size(filename);
+    
     file.write(Fdata, size);
     file.close();
     return !file;
 }
 
-bool writeTCP(int fd, char* mensage) {
-    char *ptr = mensage;
+bool writeTCP(int fd, char* message) {
+    char *ptr = message;
     ssize_t n;
     while ((n = write(fd, ptr, strlen(ptr))) < strlen(ptr)) {
         if (n == -1) {
@@ -126,6 +130,8 @@ bool writeTCP(int fd, char* mensage) {
         }
         ptr += n;
     }
+
+    return true;
 
 }
 
@@ -145,4 +151,7 @@ bool readTCP(int fd, char* buffer) {
             break;
         }
     } while (*ptr != '\n' and *ptr != '\0');
+
+    return true;
+
 }

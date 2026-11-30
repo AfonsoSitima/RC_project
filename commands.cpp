@@ -9,6 +9,7 @@
 #include <iostream>
 #include <filesystem>
 #include <unistd.h>
+#include <optional>
 
 using namespace std;
 
@@ -360,7 +361,7 @@ bool list(istringstream& iss, int fd, struct addrinfo *res) {
     return true;
 }
 
-bool versions(istringstream& iss, struct addrinfo *res) {
+bool versions(istringstream& iss, struct addrinfo *res, int mode, string *UID_out) {
     string filename, extra, status, UID, Fsize, label, publication_time, availability, ign;
     ssize_t n, i;
     char message[64], buffer[1024];
@@ -376,7 +377,9 @@ bool versions(istringstream& iss, struct addrinfo *res) {
         cerr << "Erro: Introduziu parametros a mais!\n";
         return false;
     }
-    
+
+    if (mode) *UID_out = "-1";
+
     if (!is_file(filename)) {return false;}
 
     fd = socket(AF_INET, SOCK_STREAM, 0);
@@ -414,9 +417,16 @@ bool versions(istringstream& iss, struct addrinfo *res) {
     stream >> ign >> status;
     if (status == "OK") {
         while (stream >> UID >> Fsize >> label >> publication_time >> availability) {
-            cout << "UID: " << UID << " | File size: " << Fsize << " | Label: " << label << " | Publication Time: " << publication_time << " | Available: ";
-            if (availability == "AVL") cout << "True\n";
-            else if (availability == "NAV") cout << "False\n";
+            if (!mode){
+                cout << "UID: " << UID << " | File size: " << Fsize << " | Label: " << label << " | Publication Time: " << publication_time << " | Available: ";
+                if (availability == "AVL") cout << "True\n";
+                else if (availability == "NAV") cout << "False\n";
+            } else {
+                if (availability == "AVL") {
+                    *UID_out = UID;
+                    return true;
+                }
+            }
         }
     }
     else if (status == "NOK") cout << "Nenhum peer disponível para o ficheiro: " << filename << endl;
@@ -428,95 +438,74 @@ bool versions(istringstream& iss, struct addrinfo *res) {
 
 }
 
-bool where(istringstream& iss, int fd, struct addrinfo *res) {
-    string filename, UID, extra;
-    char buffer[128], message[32], status[10], ip[64], port[10];
+Ip_port where(int fd, struct addrinfo *res, string filename) {
+    //string filename, UID, extra;
+    string UID;
+    char buffer[128], message[32], status[10];
+    Ip_port ip_port;
     ssize_t n;
     struct sockaddr_in addr;
     socklen_t addrlen;
-
+    
+    /*
     if (!(iss >> filename >> UID)) {
         cerr << "Erro: Não intruduziu todos os parametros necessários!" << endl;
-        return false;
+        return ip_port;
     }
 
     if (iss >> extra) {
         cerr << "Erro: Introduziu parametros a mais!" << endl;
-        return false;
+        return ip_port;
     }
+    */
+
+    if (!is_file(filename)) return ip_port; // Verificar como fazer throw de exceptions, pode ser mais interessante
+
+    istringstream filename_iss(filename);
+
+    versions(filename_iss, res, 1, &UID);
 
     if (UID.length() != 6 || !only_digits(UID.c_str())) {
         cerr << "Erro: UID inválido!" << endl;
-        return false;
+        return ip_port;
     } 
-
-    if (filename.length() < 1 || filename.length() > 24) {
-        cerr << "Erro: Tamanho do nome do ficheiro inválido!" << endl;
-        return false;
-    }
-
-    ssize_t dot = filename.find('.');
-    if (dot == string::npos){
-        cerr << "Erro: Filename inválido!" << endl;
-        return false;
-    }
-
-    if (dot != filename.find_last_of('.') || dot == 0) {
-        cerr << "Erro: Filename inválido!" << endl;
-        return false;
-    }
-
-    if (filename.length() != dot + 4) {
-        cerr << "Erro: Filename inválido!" << endl;
-        return false;
-    }
-
-    for (int i = 0; i < filename.length(); i++ ) {
-        if (dot < i && !isalnum(filename[i])) {
-            cerr << "Erro: Filename inválido!" << endl;
-            return false;
-        }
-        else if (!isalnum(filename[i]) && filename[i] != '_' && filename[i] != '-' && filename[i] != '.') {
-            cerr << "Erro: Filename inválido!" << endl;
-            return false;
-        }
-    }
 
     snprintf(message, sizeof(message), "WHR %s %s \n", filename.c_str(), UID.c_str());
     n = sendto(fd, message, strlen(message), 0, res->ai_addr, res->ai_addrlen);
     if (n == -1) {
         cerr << "Erro: Não foi possível enviar o comando de login!" << endl;
-        return false;
+        return ip_port;
     } 
 
     n = recvfrom(fd, buffer, 128, 0, (struct sockaddr*) &addr, &addrlen);
     if (n == -1) {
         cerr << "Erro: Não foi possível receber resposta do DS!" << endl;
-        return false;
+        return ip_port;
     } 
     if (n >= 0) {buffer[n] = '\0';}
 
     if (!strcmp(buffer, "ERR")) {
         cerr << "Erro: Comunicação com o servidor não foi bem sucedida!\n";
-        return false;
+        return ip_port;
     }
 
-    sscanf(buffer, "RWH %s %s %s", status, ip, port);
+    sscanf(buffer, "RWH %s %s %s", status, ip_port.ip, ip_port.port);
     if (!strcmp(status, "OK")) {
-        cout << "Ficheiro disponível no ip e porta " << ip << ":" << port << endl;
+        cout << "Ficheiro disponível no ip e porta " << ip_port.ip << ":" << ip_port.port << endl; //Remover quando estiver tudo bem
     }
     else if (!strcmp(status, "NOK")) cout << "Ficheiro indisponível!\n";
     else if (!strcmp(status, "ERR")) cout << "Erro: Sintaxe da messagem está errado\n";
-    return true;
+    return ip_port;
 }
 
-bool getFile(istringstream& iss) {
-    string filename, extra, status, UID, Fsize, label, publication_time, availability, ign;
-    ssize_t n, i;
-    struct addrinfo hints, *res;
-    char message[64], buffer[10240 + 32];
-    int fd, errcode;
+bool getFile(istringstream& iss, int fd_udp, struct addrinfo *res_udp) {
+    string filename, extra, Fsize, label, publication_time, availability, ign;
+    ssize_t n;
+    struct addrinfo hints, *res_tcp;
+    char message[64], buffer[10240 + 32], status[8];
+    int fd_tcp, errcode;
     struct timeval timeout = {TCP_TIMEOUT, 0};
+    Ip_port ip_port;
 
     if (!(iss >> filename)) {
         cerr << "Erro: Não intruduziu todos os parametros necessários!" << endl;
@@ -530,18 +519,18 @@ bool getFile(istringstream& iss) {
 
     if (!is_file(filename)) {return false;}
 
-    where();
+    ip_port = where(fd_udp, res_udp, filename); // encontrar o UID dentro do where
     
-    fd = socket(AF_INET, SOCK_STREAM, 0);
-    if (fd == -1) {
+    fd_tcp = socket(AF_INET, SOCK_STREAM, 0);
+    if (fd_tcp == -1) {
         cerr << "Erro: Criação de socket TCP não foi bem sucedida!" << endl;
         exit(-1);
     }
 
-    if (setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof(timeout)) == -1 ||
-        setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &timeout, sizeof(timeout)) == -1) {
+    if (setsockopt(fd_tcp, SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof(timeout)) == -1 ||
+        setsockopt(fd_tcp, SOL_SOCKET, SO_SNDTIMEO, &timeout, sizeof(timeout)) == -1) {
         cerr << "Erro: Definição de timeout do socket TCP não foi bem sucedida!\n";
-        close(fd);
+        close(fd_tcp);
         return false;
     }
 
@@ -549,39 +538,42 @@ bool getFile(istringstream& iss) {
     hints.ai_family=AF_INET;
     hints.ai_socktype=SOCK_STREAM;
 
-    errcode=getaddrinfo(, , &hints, &res); 
+    errcode=getaddrinfo(ip_port.ip, ip_port.port, &hints, &res_tcp); 
     if(errcode!=0) {
         cerr << "Erro: errcode\n";
         exit(-1);
     }
 
-    n = connect(fd, res->ai_addr, res->ai_addrlen);
+    n = connect(fd_tcp, res_tcp->ai_addr, res_tcp->ai_addrlen);
     if (n == -1) {
         cerr << "Erro: Não foi possível estabelecer ligação com o DS.\n";
-        close(fd);
+        close(fd_tcp);
         return false;
     }
 
     snprintf(message, sizeof(message), "GET %s\n", filename.c_str());
-    writeTCP(fd, message);
+    writeTCP(fd_tcp, message);
 
-    readTCP(fd, buffer);
+    readTCP(fd_tcp, buffer);
 
     if (!strcmp(buffer, "ERR")) {
         cerr << "Erro: Comunicação com o servidor não foi bem sucedida!\n";
-        close(fd);
+        close(fd_tcp);
         return false;
     }
 
-    if (status == "OK") {
+    sscanf(buffer, "RGT %s", status);
+
+    if (!strcmp(status, "OK")) {
         write_file(filename, buffer);
-
     }
-    else if (status == "NOK") cout << "Nenhum peer disponível para o ficheiro: " << filename << endl;
-    else (status == "ERR") cout << "Erro de sintax no comando enviado.\n";
+    else if (!strcmp(status, "NOK")) cout << "Nenhum peer disponível para o ficheiro: " << filename << endl;
+    else if (!strcmp(status, "ERR")) cout << "Erro de sintax no comando enviado.\n";
 
+    return true;
 }
 
+/*
 bool peer_to_peerTCP() {
     int fd, new_fd, errcode, count;
     char buffer[64], mensage[10240 + 32], FData[10240], filename[32], erro_msg[32];
@@ -665,7 +657,7 @@ bool peer_to_peerTCP() {
     freeaddrinfo(res);
     close(fd);
 }
-
+*/
 void help() {
     cout << "Available commands:\n"
          << "  login <UID> <password>\n"

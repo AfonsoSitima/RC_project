@@ -11,9 +11,11 @@ using namespace std;
 #define STANDARD_DSIP "193.136.138.142" // Fora do Técnico
 // #define STANDARD_DSIP "192.168.1.1" // No LT5
 #define STANDARD_DSPORT "59000" //Change port number
-#define UPD_TIMEOUT 5
-#define TCP_TIMEOUT 5
+#define TIMEOUT 5
 #define TCP_PTP_TIMEOUT 1
+#define UDP_CLIENT 0
+#define TCP_CLIENT 1
+#define TCP_SERVER 2
 
 struct User {
     string UID;
@@ -35,5 +37,6 @@ bool read_file(string& filename, char* Fdata, ssize_t size);
 bool write_file(string& filename, char* Fdata);
 bool writeTCP(int fd, char* message);
 bool readTCP(int fd, char* buffer);
+void socket_innit(int mode, int* fd, struct timeval timeout, struct addrinfo** res, const char* port, const char* ip = nullptr);
 
 #endif

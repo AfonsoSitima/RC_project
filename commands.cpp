@@ -173,7 +173,7 @@ bool logout(istringstream& iss, User* user, int fd, struct addrinfo *res) {
     return true;
 }
 
-bool exitUser(istringstream& iss, User* user, int fd, struct addrinfo *res, struct addrinfo *res_tcp) {
+bool exitUser(istringstream& iss, User* user, int fd, struct addrinfo *res, struct addrinfo *res_tcp, struct addrinfo *res_tcp_server, int fd_server) {
     string extra;
 
     if (iss >> extra) {
@@ -186,7 +186,9 @@ bool exitUser(istringstream& iss, User* user, int fd, struct addrinfo *res, stru
     }
     freeaddrinfo(res);
     freeaddrinfo(res_tcp);
+    freeaddrinfo(res_tcp_server);
     close(fd);
+    close(fd_server);
     return true;
 }
 
@@ -366,7 +368,7 @@ bool versions(istringstream& iss, struct addrinfo *res, int mode, string *UID_ou
     ssize_t n, i;
     char message[64], buffer[1024];
     int fd;
-    struct timeval timeout = {TCP_TIMEOUT, 0};
+    struct timeval timeout = {TIMEOUT, 0};
 
     if (!(iss >> filename)) {
         cerr << "Erro: Não introduziu o nome do ficheiro.\n";
@@ -504,7 +506,7 @@ bool getFile(istringstream& iss, int fd_udp, struct addrinfo *res_udp) {
     struct addrinfo hints, *res_tcp;
     char message[64], buffer[10240 + 32], status[8];
     int fd_tcp, errcode;
-    struct timeval timeout = {TCP_TIMEOUT, 0};
+    struct timeval timeout = {TIMEOUT, 0};
     Ip_port ip_port;
 
     if (!(iss >> filename)) {
@@ -520,7 +522,14 @@ bool getFile(istringstream& iss, int fd_udp, struct addrinfo *res_udp) {
     if (!is_file(filename)) {return false;}
 
     ip_port = where(fd_udp, res_udp, filename); // encontrar o UID dentro do where
-    
+    if (!strcmp(ip_port.ip, "-1") || !strcmp(ip_port.port, "-1")) {
+        cerr << "Ficheiro não disponível\n";
+        return false;
+    }
+
+    socket_innit(TCP_CLIENT, &fd_tcp, timeout, &res_tcp, ip_port.port, ip_port.ip);
+
+    /*
     fd_tcp = socket(AF_INET, SOCK_STREAM, 0);
     if (fd_tcp == -1) {
         cerr << "Erro: Criação de socket TCP não foi bem sucedida!" << endl;
@@ -543,6 +552,7 @@ bool getFile(istringstream& iss, int fd_udp, struct addrinfo *res_udp) {
         cerr << "Erro: errcode\n";
         exit(-1);
     }
+    */
 
     n = connect(fd_tcp, res_tcp->ai_addr, res_tcp->ai_addrlen);
     if (n == -1) {

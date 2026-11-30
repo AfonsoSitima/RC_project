@@ -5,6 +5,8 @@
 #include <iostream>
 #include <fstream>
 #include <unistd.h>
+#include <sys/socket.h>
+#include <netdb.h>
 
 using namespace std;
 
@@ -155,3 +157,45 @@ bool readTCP(int fd, char* buffer) {
     return true;
 
 }
+
+void socket_innit(int mode, int* fd, struct timeval timeout, struct addrinfo** res, const char* port, const char* ip) {
+    struct addrinfo hints;
+    int errcode;
+    ssize_t n;
+
+    int type = (mode == UDP_CLIENT) ? SOCK_DGRAM : SOCK_STREAM;
+    int server = (mode == TCP_SERVER) ? 1 : 0;
+     
+    *fd = socket(AF_INET, type, 0);
+
+    if (*fd == -1) {
+        cerr << "Erro: Criação de socket não foi bem sucedida!" << endl;
+        return;
+    }   
+
+    if (setsockopt(*fd, SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof(timeout)) == -1 || 
+        setsockopt(*fd, SOL_SOCKET, SO_SNDTIMEO, &timeout, sizeof(timeout)) == -1) {
+        cerr << "Erro: Definição de timeout do socket UDP não foi bem sucedida!\n";
+        exit(-1);
+    }
+
+    memset(&hints,0,sizeof hints); 
+    hints.ai_family=AF_INET;
+    hints.ai_socktype=type;
+    if (server) hints.ai_flags=AI_PASSIVE;
+
+    errcode=getaddrinfo(ip, port, &hints, res); 
+    if(errcode!=0) {
+        cerr << "Erro: errcode\n";
+        exit(-1);
+    }
+
+    if (server) {
+        n = ::bind(*fd, (*res)->ai_addr, (*res)->ai_addrlen);
+        if(n == -1) {
+            cerr << "Erro: bind\n";
+            exit(-1);
+        }
+    }
+}
+

@@ -122,7 +122,7 @@ int main(int argc, char* argv[]) {
             }
             else help(); 
         } else if (FD_ISSET(fd_tcp_server, &testfds)) {
-            // Chamar função enviar ficheiro.
+            peer_to_peerTCP(&user);
         }
     }
 }

@@ -16,6 +16,7 @@ using namespace std;
 #define UDP_CLIENT 0
 #define TCP_CLIENT 1
 #define TCP_SERVER 2
+#define MAX_FILE_SIZE 10485760 // 10MB
 
 struct User {
     string UID;

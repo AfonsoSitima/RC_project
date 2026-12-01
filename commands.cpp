@@ -10,6 +10,8 @@
 #include <filesystem>
 #include <unistd.h>
 #include <optional>
+#include <fstream>
+#include <cerrno>
 
 using namespace std;
 
@@ -448,18 +450,6 @@ Ip_port where(int fd, struct addrinfo *res, string filename) {
     ssize_t n;
     struct sockaddr_in addr;
     socklen_t addrlen;
-    
-    /*
-    if (!(iss >> filename >> UID)) {
-        cerr << "Erro: Não intruduziu todos os parametros necessários!" << endl;
-        return ip_port;
-    }
-
-    if (iss >> extra) {
-        cerr << "Erro: Introduziu parametros a mais!" << endl;
-        return ip_port;
-    }
-    */
 
     if (!is_file(filename)) return ip_port; // Verificar como fazer throw de exceptions, pode ser mais interessante
 
@@ -467,12 +457,16 @@ Ip_port where(int fd, struct addrinfo *res, string filename) {
 
     versions(filename_iss, res, 1, &UID);
 
+    printf("---%s---\n", UID.c_str());
+
     if (UID.length() != 6 || !only_digits(UID.c_str())) {
         cerr << "Erro: UID inválido!" << endl;
         return ip_port;
     } 
 
+
     snprintf(message, sizeof(message), "WHR %s %s \n", filename.c_str(), UID.c_str());
+
     n = sendto(fd, message, strlen(message), 0, res->ai_addr, res->ai_addrlen);
     if (n == -1) {
         cerr << "Erro: Não foi possível enviar o comando de login!" << endl;
@@ -504,7 +498,8 @@ bool getFile(istringstream& iss, int fd_udp, struct addrinfo *res_udp) {
     string filename, extra, label, publication_time, availability, ign;
     ssize_t n, Fsize;
     struct addrinfo hints, *res_tcp;
-    char message[64], buffer[10240 + 32], status[8], Fdata[10240 + 32];
+    char message[64], status[8], Fdata[10240];
+    string buffer;
     int fd_tcp, errcode;
     struct timeval timeout = {TIMEOUT, 0};
     Ip_port ip_port;
@@ -529,31 +524,6 @@ bool getFile(istringstream& iss, int fd_udp, struct addrinfo *res_udp) {
 
     socket_innit(TCP_CLIENT, &fd_tcp, timeout, &res_tcp, ip_port.port, ip_port.ip);
 
-    /*
-    fd_tcp = socket(AF_INET, SOCK_STREAM, 0);
-    if (fd_tcp == -1) {
-        cerr << "Erro: Criação de socket TCP não foi bem sucedida!" << endl;
-        exit(-1);
-    }
-
-    if (setsockopt(fd_tcp, SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof(timeout)) == -1 ||
-        setsockopt(fd_tcp, SOL_SOCKET, SO_SNDTIMEO, &timeout, sizeof(timeout)) == -1) {
-        cerr << "Erro: Definição de timeout do socket TCP não foi bem sucedida!\n";
-        close(fd_tcp);
-        return false;
-    }
-
-    memset(&hints,0,sizeof hints); 
-    hints.ai_family=AF_INET;
-    hints.ai_socktype=SOCK_STREAM;
-
-    errcode=getaddrinfo(ip_port.ip, ip_port.port, &hints, &res_tcp); 
-    if(errcode!=0) {
-        cerr << "Erro: errcode\n";
-        exit(-1);
-    }
-    */
-
     n = connect(fd_tcp, res_tcp->ai_addr, res_tcp->ai_addrlen);
     if (n == -1) {
         cerr << "Erro: Não foi possível estabelecer ligação com o DS.\n";
@@ -564,20 +534,45 @@ bool getFile(istringstream& iss, int fd_udp, struct addrinfo *res_udp) {
     snprintf(message, sizeof(message), "GET %s\n", filename.c_str());
     writeTCP(fd_tcp, message);
 
-    readTCP(fd_tcp, buffer);
+    while (true) {
+        n = read(fd_tcp, Fdata, sizeof(Fdata));
+        if (n < 0 && errno == EINTR) continue;
+        if (n < 0) {
+            close(fd_tcp);
+            return false;
+        }
+        if (n == 0) break;
 
-    if (!strcmp(buffer, "ERR")) {
-        cerr << "Erro: Comunicação com o servidor não foi bem sucedida!\n";
-        close(fd_tcp);
-        return false;
+        buffer.append(Fdata, n);
+        if (buffer.size() > MAX_FILE_SIZE + 64) {
+            close(fd_tcp);
+            return false;
+        }
+    }
+    
+    freeaddrinfo(res_tcp);
+
+    if (sscanf(buffer.c_str(), "RGT OK")) {
+        int offset = 0;
+        if (sscanf(buffer.c_str(), "RGT OK %zd%n", &Fsize, &offset) != 1 ||
+            Fsize < 0 || Fsize > MAX_FILE_SIZE) {
+            cout << "Erro na passagem do comando enviado.\n";
+            return false;
+        }
+
+        if (buffer.size() <= offset || buffer[offset] != ' ') {
+            cout << "Erro na passagem do comando enviado.\n";
+            return false;
+        }
+        size_t inicio = offset + 1;
+        if (buffer.size() != inicio + Fsize + 1 || buffer.back() != '\n') {
+            cout << "Erro na passagem do comando enviado.\n";
+            return false;
+        }
+
+        return write_file(filename, buffer.data() + inicio, Fsize);
     }
 
-    sscanf(buffer, "RGT %s %zd %s", status, &Fsize, Fdata);
-
-    if (!strcmp(status, "OK")) {
-        write_file(filename, Fdata, Fsize);
-        return true;
-    }
     else if (!strcmp(status, "NOK")) cout << "Nenhum peer disponível para o ficheiro: " << filename << endl;
     else if (!strcmp(status, "ERR")) cout << "Erro de sintax no comando enviado.\n";
 
@@ -587,11 +582,14 @@ bool getFile(istringstream& iss, int fd_udp, struct addrinfo *res_udp) {
 
 bool peer_to_peerTCP(User* user) {
     int fd, new_fd, errcode, n;
-    char buffer[64], mensage[10240 + 32], FData[10240], filename[32], erro_msg[32];
+    char buffer[64], filename[32], erro_msg[32];
     socklen_t addrlen;
+    string message;
+    ssize_t header_size, file_size;
     struct sockaddr_in addr;
     struct addrinfo hints, *res;
-    struct timeval timeout = {TCP_TIMEOUT, 0};
+    struct timeval timeout = {TIMEOUT, 0};
+    
     fd = socket(AF_INET, SOCK_STREAM, 0);
     if (fd == -1) {
         cerr << "Erro: Criação de socket UDP não foi bem sucedida!" << endl;
@@ -635,9 +633,6 @@ bool peer_to_peerTCP(User* user) {
     snprintf(erro_msg, sizeof(erro_msg), "RGT NOK\n");
     if(!readTCP(new_fd, buffer)) {
         writeTCP(new_fd, erro_msg);
-        close(new_fd);
-        freeaddrinfo(res);
-        close(fd);
         return false;
     }
 
@@ -645,32 +640,41 @@ bool peer_to_peerTCP(User* user) {
 
     if (!is_file(string(filename))) {
         writeTCP(new_fd, erro_msg);
-        close(new_fd);
-        freeaddrinfo(res);
-        close(fd);
         return false;
     }
 
 
     if (!(filesystem::exists(filename))) {
         cerr << "Erro: File não existe!" << endl;
-        writeTCP(new_fd, erro_msg);
-        close(new_fd);
-        freeaddrinfo(res);
-        close(fd);
+        writeTCP(new_fd, erro_msg); // adicionar if para os erros
         return false;
     }
 
-    string name(filename);
-    read_file(name, FData, 10240);
-    snprintf(mensage, sizeof(mensage), "RGT OK %ju %s\n",  filesystem::file_size(filename), FData);
-    writeTCP(new_fd, mensage);
-    // função de send e de ler
+    std::ifstream file(filename, std::ios::binary);
+    file_size = filesystem::file_size(filename);
+    if (file_size < 0 || file_size > MAX_FILE_SIZE || !file.seekg(0)) {
+        writeTCP(new_fd, erro_msg);
+        return false;
+    }
 
-    close(new_fd);
-    freeaddrinfo(res);
-    close(fd);
-    return true;
+    message = "RGT OK " + to_string(file_size) + " ";
+    header_size = message.size();
+    message.resize(header_size + file_size);
+    if (!file.read(message.data() + header_size, file_size)) { 
+        writeTCP(new_fd, erro_msg);
+        return false;
+    }
+    message.push_back('\n');
+
+    size_t sent = 0;
+    while (sent < message.size()) {
+        n = write(new_fd, message.data() + sent, message.size() - sent);
+        if (n < 0 && errno == EINTR) continue;
+        if (n <= 0) break;
+        sent += n;
+    }
+
+    return sent == message.size();
 }
 
 

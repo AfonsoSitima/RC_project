@@ -115,17 +115,18 @@ bool write_file(string& filename, char* Fdata, ssize_t Fsize) {
     
     file.write(Fdata, Fsize);
     file.close();
-    return !file;
+    return !file.fail();
 }
 
 bool writeTCP(int fd, char* message) {
     char *ptr = message;
     ssize_t n;
-    while ((n = write(fd, ptr, strlen(ptr))) < strlen(ptr)) {
-        if (n == -1) {
-        cerr << "Erro: Não foi possível contactar o DS.\n";
-        close(fd);
-        return false;
+    while (*ptr) {
+        n = write(fd, ptr, strlen(ptr));
+        if (n < 0 && errno == EINTR) continue;
+        if (n <= 0) {
+            perror("writeTCP");
+            return false;
         }
         ptr += n;
     }
@@ -134,7 +135,8 @@ bool writeTCP(int fd, char* message) {
 
 }
 
-bool readTCP(int fd, char* buffer) {
+/* Versão original
+bool readTCP(int fd, char* buffer) {        // Esta versão só funcionou porque o server cortava a ligação
     char *ptr = buffer;
     ssize_t i;
     do {
@@ -149,10 +151,35 @@ bool readTCP(int fd, char* buffer) {
             *ptr = '\0';
             break;
         }
-    } while (*ptr != '\n' and *ptr != '\0');
+    } while (*ptr != '\n' && *ptr != '\0');
 
     return true;
 
+}
+*/
+
+bool readTCP(int fd, char* buffer, size_t capacity) {
+    size_t used = 0;
+    while (used < capacity) {
+        ssize_t n = read(fd, buffer + used, capacity - used);
+        if (n < 0 && errno == EINTR) continue;
+        if (n < 0) {
+            perror("readTCP");
+            return false;
+        }
+        if (n == 0) {
+            cerr << "Ligação fechada antes do fim da linha.\n";
+            return false;
+        }
+        char* end = static_cast<char*>(memchr(buffer + used, '\n', n));
+        if (end) {
+            *end = '\0';
+            return true;
+        }
+        used += n;
+    }
+    cerr << "Linha TCP demasiado longa.\n";
+    return false;
 }
 
 void socket_innit(int mode, int* fd, struct timeval timeout, struct addrinfo** res, const char* port, const char* ip) {

@@ -48,6 +48,11 @@ int main(int argc, char* argv[]) {
     socket_innit(UDP_CLIENT, &fd, timeout, &res, DSport.c_str(), DSIP.c_str());
 
     socket_innit(TCP_SERVER, &fd_tcp_server, timeout, &res_tcp_server, user.peerport.c_str(), NULL); //Não estou a conseguir criar socket tcp
+    
+    if (listen(fd_tcp_server, 5) == -1) {       // Põe o servidor TCP à escuta
+        cerr << "Erro: listen\n";
+        exit(-1);
+    }
 
     memset(&hints,0,sizeof hints); 
     hints.ai_family=AF_INET;
@@ -122,7 +127,7 @@ int main(int argc, char* argv[]) {
             }
             else help(); 
         } else if (FD_ISSET(fd_tcp_server, &testfds)) {
-            peer_to_peerTCP(&user);
+            peer_to_peerTCP(&user, fd_tcp_server, res_tcp_server);
         }
     }
 }

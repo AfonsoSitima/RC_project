@@ -407,9 +407,15 @@ bool versions(istringstream& iss, struct addrinfo *res, int mode, string *UID_ou
     }
 
     snprintf(message, sizeof(message), "VRS %s\n", filename.c_str());
-    writeTCP(fd, message);
+    if (!writeTCP(fd, message)) {
+        close(fd);
+        return false;
+    }
 
-    readTCP(fd, buffer);
+    if (!readTCP(fd, buffer, sizeof(buffer))) {
+        close(fd);
+        return false;
+    }
 
     if (!strcmp(buffer, "ERR")) {
         cerr << "Erro: Comunicação com o servidor não foi bem sucedida!\n";
@@ -428,6 +434,7 @@ bool versions(istringstream& iss, struct addrinfo *res, int mode, string *UID_ou
             } else {
                 if (availability == "AVL") {
                     *UID_out = UID;
+                    close(fd);
                     return true;
                 }
             }
@@ -456,8 +463,6 @@ Ip_port where(int fd, struct addrinfo *res, string filename) {
     istringstream filename_iss(filename);
 
     versions(filename_iss, res, 1, &UID);
-
-    printf("---%s---\n", UID.c_str());
 
     if (UID.length() != 6 || !only_digits(UID.c_str())) {
         cerr << "Erro: UID inválido!" << endl;
@@ -522,22 +527,29 @@ bool getFile(istringstream& iss, int fd_udp, struct addrinfo *res_udp) {
         return false;
     }
 
-    socket_innit(TCP_CLIENT, &fd_tcp, timeout, &res_tcp, ip_port.port, ip_port.ip);
+    //Testar localmente
+    socket_innit(TCP_CLIENT, &fd_tcp, timeout, &res_tcp, ip_port.port, /*ip_port.ip*/ "127.0.0.1");
 
+    //Teste local
     n = connect(fd_tcp, res_tcp->ai_addr, res_tcp->ai_addrlen);
+    freeaddrinfo(res_tcp);
     if (n == -1) {
-        cerr << "Erro: Não foi possível estabelecer ligação com o DS.\n";
+        perror("getFile: connect ao peer");
         close(fd_tcp);
         return false;
     }
 
     snprintf(message, sizeof(message), "GET %s\n", filename.c_str());
-    writeTCP(fd_tcp, message);
+    if (!writeTCP(fd_tcp, message)) {
+        close(fd_tcp);
+        return false;
+    }
 
     while (true) {
         n = read(fd_tcp, Fdata, sizeof(Fdata));
         if (n < 0 && errno == EINTR) continue;
         if (n < 0) {
+            perror("getFile: leitura da resposta");
             close(fd_tcp);
             return false;
         }
@@ -545,14 +557,19 @@ bool getFile(istringstream& iss, int fd_udp, struct addrinfo *res_udp) {
 
         buffer.append(Fdata, n);
         if (buffer.size() > MAX_FILE_SIZE + 64) {
+            cerr << "Resposta do peer demasiado longa.\n";
             close(fd_tcp);
             return false;
         }
     }
     
-    freeaddrinfo(res_tcp);
+    close(fd_tcp);
+    if (sscanf(buffer.c_str(), "RGT %7s", status) != 1) {
+        cerr << "Resposta do peer vazia ou inválida.\n";
+        return false;
+    }
 
-    if (sscanf(buffer.c_str(), "RGT OK")) {
+    if (!strcmp(status, "OK")) {
         int offset = 0;
         if (sscanf(buffer.c_str(), "RGT OK %zd%n", &Fsize, &offset) != 1 ||
             Fsize < 0 || Fsize > MAX_FILE_SIZE) {
@@ -570,27 +587,31 @@ bool getFile(istringstream& iss, int fd_udp, struct addrinfo *res_udp) {
             return false;
         }
 
-        return write_file(filename, buffer.data() + inicio, Fsize);
+        if (!write_file(filename, buffer.data() + inicio, Fsize)) {
+            cerr << "Erro ao guardar " << filename << endl;
+            return false;
+        }
+        cout << "Ficheiro guardado: " << filename << " (" << Fsize << " bytes)" << endl;
+        return true;
     }
 
     else if (!strcmp(status, "NOK")) cout << "Nenhum peer disponível para o ficheiro: " << filename << endl;
     else if (!strcmp(status, "ERR")) cout << "Erro de sintax no comando enviado.\n";
 
-    return true;
+    else cerr << "Estado desconhecido na resposta do peer.\n";
+    return false;
 }
 
 
-bool peer_to_peerTCP(User* user) {
-    int fd, new_fd, errcode, n;
+bool peer_to_peerTCP(User* user, int fd, struct addrinfo *res) {
+    int new_fd, n;
     char buffer[64], filename[32], erro_msg[32];
     socklen_t addrlen;
     string message;
     ssize_t header_size, file_size;
     struct sockaddr_in addr;
-    struct addrinfo hints, *res;
-    struct timeval timeout = {TIMEOUT, 0};
     
-    fd = socket(AF_INET, SOCK_STREAM, 0);
+    /*fd = socket(AF_INET, SOCK_STREAM, 0);
     if (fd == -1) {
         cerr << "Erro: Criação de socket UDP não foi bem sucedida!" << endl;
         exit(-1);
@@ -623,7 +644,7 @@ bool peer_to_peerTCP(User* user) {
     if (listen(fd, 5) == -1) {
         cerr << "Erro: listen\n";
         exit(-1);
-    }
+    }*/
 
     addrlen = sizeof(addr);
     if ((new_fd = accept(fd, (struct sockaddr*) &addr, &addrlen)) == -1) {
@@ -631,15 +652,14 @@ bool peer_to_peerTCP(User* user) {
     }
 
     snprintf(erro_msg, sizeof(erro_msg), "RGT NOK\n");
-    if(!readTCP(new_fd, buffer)) {
-        writeTCP(new_fd, erro_msg);
+    if (!readTCP(new_fd, buffer, sizeof(buffer))) {
+        close(new_fd);
         return false;
     }
 
-    sscanf(buffer, "GET %s\n", filename);
-
-    if (!is_file(string(filename))) {
+    if (sscanf(buffer, "GET %s\n", filename) != 1 || !is_file(string(filename))) {
         writeTCP(new_fd, erro_msg);
+        close(new_fd);
         return false;
     }
 
@@ -647,13 +667,15 @@ bool peer_to_peerTCP(User* user) {
     if (!(filesystem::exists(filename))) {
         cerr << "Erro: File não existe!" << endl;
         writeTCP(new_fd, erro_msg); // adicionar if para os erros
+        close(new_fd);
         return false;
     }
 
     std::ifstream file(filename, std::ios::binary);
     file_size = filesystem::file_size(filename);
-    if (file_size < 0 || file_size > MAX_FILE_SIZE || !file.seekg(0)) {
+    if (file_size < 0 || file_size > MAX_FILE_SIZE) {
         writeTCP(new_fd, erro_msg);
+        close(new_fd);
         return false;
     }
 
@@ -662,6 +684,7 @@ bool peer_to_peerTCP(User* user) {
     message.resize(header_size + file_size);
     if (!file.read(message.data() + header_size, file_size)) { 
         writeTCP(new_fd, erro_msg);
+        close(new_fd);
         return false;
     }
     message.push_back('\n');
@@ -673,6 +696,9 @@ bool peer_to_peerTCP(User* user) {
         if (n <= 0) break;
         sent += n;
     }
+    close(new_fd);
+
+    cout << "\nTransferencia do ficheiro \"" << filename << "\" concluida" << endl;
 
     return sent == message.size();
 }

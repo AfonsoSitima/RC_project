@@ -135,12 +135,12 @@ bool writeTCP(int fd, char* message) {
 
 }
 
-/* Versão original
-bool readTCP(int fd, char* buffer) {        // Esta versão só funcionou porque o server cortava a ligação
+/*
+bool readTCP(int fd, char* buffer, size_t capacity) {        // Esta versão só funcionou porque o server cortava a ligação
     char *ptr = buffer;
     ssize_t i;
     do {
-        i = read(fd, ptr, 64);
+        i = read(fd, ptr, capacity);
         if (i == -1) {
             cerr << "Erro: Não foi possível receber resposta do DS.\n";
             close(fd);
@@ -181,6 +181,7 @@ bool readTCP(int fd, char* buffer, size_t capacity) {
     cerr << "Linha TCP demasiado longa.\n";
     return false;
 }
+
 
 void socket_innit(int mode, int* fd, struct timeval timeout, struct addrinfo** res, const char* port, const char* ip) {
     struct addrinfo hints;

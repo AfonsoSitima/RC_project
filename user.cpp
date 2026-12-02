@@ -127,7 +127,7 @@ int main(int argc, char* argv[]) {
             }
             else help(); 
         } else if (FD_ISSET(fd_tcp_server, &testfds)) {
-            peer_to_peerTCP(&user, fd_tcp_server, res_tcp_server);
+            peer_to_peerTCP(fd_tcp_server);
         }
     }
 }

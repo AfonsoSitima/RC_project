@@ -408,11 +408,13 @@ bool versions(istringstream& iss, struct addrinfo *res, int mode, string *UID_ou
 
     snprintf(message, sizeof(message), "VRS %s\n", filename.c_str());
     if (!writeTCP(fd, message)) {
+        cerr << "Where: Erro writeTCP\n";
         close(fd);
         return false;
     }
 
     if (!readTCP(fd, buffer, sizeof(buffer))) {
+        cerr << "Where: Erro readTCP\n";
         close(fd);
         return false;
     }
@@ -450,7 +452,6 @@ bool versions(istringstream& iss, struct addrinfo *res, int mode, string *UID_ou
 }
 
 Ip_port where(int fd, struct addrinfo *res, string filename) {
-    //string filename, UID, extra;
     string UID;
     char buffer[128], message[32], status[10];
     Ip_port ip_port;
@@ -469,12 +470,11 @@ Ip_port where(int fd, struct addrinfo *res, string filename) {
         return ip_port;
     } 
 
-
     snprintf(message, sizeof(message), "WHR %s %s \n", filename.c_str(), UID.c_str());
 
     n = sendto(fd, message, strlen(message), 0, res->ai_addr, res->ai_addrlen);
     if (n == -1) {
-        cerr << "Erro: Não foi possível enviar o comando de login!" << endl;
+        cerr << "Erro: Não foi possível enviar o comando where!" << endl;
         return ip_port;
     } 
 
@@ -492,7 +492,8 @@ Ip_port where(int fd, struct addrinfo *res, string filename) {
 
     sscanf(buffer, "RWH %s %s %s", status, ip_port.ip, ip_port.port);
     if (!strcmp(status, "OK")) {
-        cout << "Ficheiro disponível no ip e porta " << ip_port.ip << ":" << ip_port.port << endl; //Remover quando estiver tudo bem
+        //cout << "Ficheiro disponível no ip e porta " << ip_port.ip << ":" << ip_port.port << endl; //Remover quando estiver tudo bem
+        return ip_port;
     }
     else if (!strcmp(status, "NOK")) cout << "Ficheiro indisponível!\n";
     else if (!strcmp(status, "ERR")) cout << "Erro: Sintaxe da messagem está errado\n";
@@ -502,10 +503,10 @@ Ip_port where(int fd, struct addrinfo *res, string filename) {
 bool getFile(istringstream& iss, int fd_udp, struct addrinfo *res_udp) {
     string filename, extra, label, publication_time, availability, ign;
     ssize_t n, Fsize;
-    struct addrinfo hints, *res_tcp;
+    struct addrinfo *res_tcp;
     char message[64], status[8], Fdata[10240];
     string buffer;
-    int fd_tcp, errcode;
+    int fd_tcp;
     struct timeval timeout = {TIMEOUT, 0};
     Ip_port ip_port;
 
@@ -528,7 +529,7 @@ bool getFile(istringstream& iss, int fd_udp, struct addrinfo *res_udp) {
     }
 
     //Testar localmente
-    socket_innit(TCP_CLIENT, &fd_tcp, timeout, &res_tcp, ip_port.port, /*ip_port.ip*/ "127.0.0.1");
+    socket_innit(TCP_CLIENT, &fd_tcp, timeout, &res_tcp, ip_port.port, ip_port.ip);
 
     //Teste local
     n = connect(fd_tcp, res_tcp->ai_addr, res_tcp->ai_addrlen);
@@ -545,7 +546,7 @@ bool getFile(istringstream& iss, int fd_udp, struct addrinfo *res_udp) {
         return false;
     }
 
-    while (true) {
+    while (true) { 
         n = read(fd_tcp, Fdata, sizeof(Fdata));
         if (n < 0 && errno == EINTR) continue;
         if (n < 0) {
@@ -602,8 +603,7 @@ bool getFile(istringstream& iss, int fd_udp, struct addrinfo *res_udp) {
     return false;
 }
 
-
-bool peer_to_peerTCP(User* user, int fd, struct addrinfo *res) {
+bool peer_to_peerTCP(int fd) {
     int new_fd, n;
     char buffer[64], filename[32], erro_msg[32];
     socklen_t addrlen;
@@ -646,6 +646,8 @@ bool peer_to_peerTCP(User* user, int fd, struct addrinfo *res) {
         exit(-1);
     }*/
 
+    cout << "\nPedido de peer para download iniciado.\n";
+
     addrlen = sizeof(addr);
     if ((new_fd = accept(fd, (struct sockaddr*) &addr, &addrlen)) == -1) {
         return false;
@@ -663,9 +665,11 @@ bool peer_to_peerTCP(User* user, int fd, struct addrinfo *res) {
         return false;
     }
 
+    cout << "Ficheiro: " << filename << endl;
+
 
     if (!(filesystem::exists(filename))) {
-        cerr << "Erro: File não existe!" << endl;
+        //cerr << "Erro: File não existe!" << endl; //Não vale a pena escrever no STDOUT se o erro foi do pedido TCP
         writeTCP(new_fd, erro_msg); // adicionar if para os erros
         close(new_fd);
         return false;
@@ -689,20 +693,21 @@ bool peer_to_peerTCP(User* user, int fd, struct addrinfo *res) {
     }
     message.push_back('\n');
 
-    size_t sent = 0;
+    size_t sent = 0; 
     while (sent < message.size()) {
         n = write(new_fd, message.data() + sent, message.size() - sent);
         if (n < 0 && errno == EINTR) continue;
-        if (n <= 0) break;
+        if (n <= 0) {
+            perror("Erro escrita de ficheiro para peer\n");
+        }
         sent += n;
     }
     close(new_fd);
 
-    cout << "\nTransferencia do ficheiro \"" << filename << "\" concluida" << endl;
+    cout << "Transferencia do ficheiro \"" << filename << "\" concluida." << endl; //Não sei se isto é preciso. ALTERAR
 
     return sent == message.size();
 }
-
 
 void help() {
     cout << "Available commands:\n"

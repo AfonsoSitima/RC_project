@@ -407,14 +407,14 @@ bool versions(istringstream& iss, Ip_port DS, int mode, string *UID_out) {
 
     snprintf(message, sizeof(message), "VRS %s\n", filename.c_str());
     if (!writeTCP(fd, message)) {
-        cerr << "Where: Erro writeTCP\n";
+        cerr << "Erro: (Where) writeTCP\n";
         freeaddrinfo(res);
         close(fd);
         return false;
     }
 
     if (!readTCP(fd, buffer, sizeof(buffer))) {
-        cerr << "Where: Erro readTCP\n";
+        cerr << "Erro: Where readTCP\n";
         freeaddrinfo(res);
         close(fd);
         return false;
@@ -538,7 +538,7 @@ bool getFile(istringstream& iss, int fd_udp, struct addrinfo *res_udp, Ip_port D
     n = connect(fd_tcp, res_tcp->ai_addr, res_tcp->ai_addrlen);
     freeaddrinfo(res_tcp);
     if (n == -1) {
-        perror("getFile: connect ao peer");
+        perror("Erro: (getFile) connect ao peer");
         close(fd_tcp);
         return false;
     }
@@ -554,7 +554,7 @@ bool getFile(istringstream& iss, int fd_udp, struct addrinfo *res_udp, Ip_port D
         n = read(fd_tcp, &c, 1);
         if (n < 0 && errno == EINTR) continue;
         if (n < 0) {
-            perror("getFile: leitura da resposta");
+            perror("Erro: (getFile) leitura da resposta");
             close(fd_tcp);
             return false;
         }
@@ -570,7 +570,7 @@ bool getFile(istringstream& iss, int fd_udp, struct addrinfo *res_udp, Ip_port D
         }
 
         if (buffer.size() > 64) {
-            cerr << "Resposta do peer demasiado longa.\n";
+            cerr << "Erro: Resposta do peer demasiado longa.\n";
             close(fd_tcp);
             return false;
         }
@@ -587,7 +587,7 @@ bool getFile(istringstream& iss, int fd_udp, struct addrinfo *res_udp, Ip_port D
                 n = read(fd_tcp, Fdata, chunk);
                 if (n < 0 && errno == EINTR) continue;
                 if (n < 0) {
-                    perror("getFile: leitura da resposta");
+                    perror("Erro: (getFile) leitura da resposta");
                     close(fd_tcp);
                     return false;
                 }
@@ -600,7 +600,7 @@ bool getFile(istringstream& iss, int fd_udp, struct addrinfo *res_udp, Ip_port D
 
     close(fd_tcp);
     if (sscanf(buffer.c_str(), "RGT %s", status) != 1) {
-        cerr << "Resposta do peer vazia ou inválida.\n";
+        cerr << "Erro: Resposta do peer vazia ou inválida.\n";
         return false;
     }
 
@@ -692,7 +692,7 @@ static bool send_file_peer(int new_fd) {
         n = write(new_fd, message.data() + sent, message.size() - sent);
         if (n < 0 && errno == EINTR) continue;
         if (n <= 0) {
-            perror("Erro escrita de ficheiro para peer");
+            perror("Erro: escrita de ficheiro para peer");
             close(new_fd);
             return false;
         }

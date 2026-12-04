@@ -165,11 +165,11 @@ bool readTCP(int fd, char* buffer, size_t capacity) {
         ssize_t n = read(fd, buffer + used, capacity - used);
         if (n < 0 && errno == EINTR) continue;
         if (n < 0) {
-            perror("readTCP");
+            perror("Erro: readTCP");
             return false;
         }
         if (n == 0) {
-            cerr << "Ligação fechada antes do fim da linha.\n";
+            cerr << "Erro: Ligação fechada antes do fim da linha.\n";
             return false;
         }
         char* end = static_cast<char*>(memchr(buffer + used, '\n', n));
@@ -179,7 +179,7 @@ bool readTCP(int fd, char* buffer, size_t capacity) {
         }
         used += n;
     }
-    cerr << "Linha TCP demasiado longa.\n";
+    cerr << "Erro: Linha TCP demasiado longa.\n";
     return false;
 }
 

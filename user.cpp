@@ -59,7 +59,7 @@ int main(int argc, char* argv[]) {
         testfds = inputs;
 
         cout << ">>> " << flush;
-        
+
         out_fds=select(max_fd, &testfds, (fd_set *)NULL, (fd_set *)NULL, NULL);
 
         if (sigint_received) {

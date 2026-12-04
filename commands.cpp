@@ -512,7 +512,7 @@ bool getFile(istringstream& iss, int fd_udp, struct addrinfo *res_udp, Ip_port D
     char message[64], status[8], Fdata[10240];
     string buffer;
     int fd_tcp;
-    struct timeval timeout = {TCP_PTP_TIMEOUT, 0};
+    struct timeval timeout = {TIMEOUT, 0};
     Ip_port ip_port;
 
     if (!(iss >> filename)) {
@@ -644,7 +644,7 @@ static bool send_file_peer(int new_fd) {
     string message;
     ssize_t header_size, file_size;
 
-    cout << "\nPedido de peer para download iniciado.\n";
+    //cout << "\nPedido de peer para download iniciado.\n";
 
     snprintf(error_msg, sizeof(error_msg), "RGT NOK\n");
     snprintf(syntax_msg, sizeof(syntax_msg), "RGT ERR\n");
@@ -660,7 +660,7 @@ static bool send_file_peer(int new_fd) {
         return false;
     }
 
-    cout << "Ficheiro: " << filename << endl;
+    //cout << "Ficheiro: " << filename << endl;
 
 
     if (!(filesystem::exists(filename))) {
@@ -701,6 +701,7 @@ static bool send_file_peer(int new_fd) {
     close(new_fd);
 
     cout << "Transferencia do ficheiro \"" << filename << "\" concluida." << endl; //Não sei se isto é preciso. ALTERAR
+    cout << ">>> ";
 
     return sent == message.size();
 }
@@ -709,7 +710,7 @@ bool peer_to_peerTCP(int fd_server, int fd_udp) { // Se for interrompido (EINTR)
     int fd_peer = accept(fd_server, NULL, NULL);
     if (fd_peer == -1) return false;
 
-    struct timeval timeout = {TCP_PTP_TIMEOUT, 0};
+    struct timeval timeout = {TIMEOUT, 0};
     if (setsockopt(fd_peer, SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof(timeout)) == -1 ||
         setsockopt(fd_peer, SOL_SOCKET, SO_SNDTIMEO, &timeout, sizeof(timeout)) == -1) {
         perror("peer_to_peerTCP: timeout");

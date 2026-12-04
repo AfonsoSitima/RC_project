@@ -55,10 +55,10 @@ int main(int argc, char* argv[]) {
     FD_SET(STDIN_FILENO, &inputs);
     FD_SET(fd_tcp_server, &inputs);
 
+     cout << ">>> " << flush;
+
     while (1) {
         testfds = inputs;
-
-        cout << ">>> " << flush;
 
         out_fds=select(max_fd, &testfds, (fd_set *)NULL, (fd_set *)NULL, NULL);
 
@@ -110,6 +110,7 @@ int main(int argc, char* argv[]) {
                 getFile(iss, fd, res, DS);
             }
             else help(); 
+            cout << ">>> " << flush;
         } else if (FD_ISSET(fd_tcp_server, &testfds)) {
             peer_to_peerTCP(fd_tcp_server, fd);
         }

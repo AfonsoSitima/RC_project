@@ -627,76 +627,32 @@ bool getFile(istringstream& iss, int fd_udp, struct addrinfo *res_udp, Ip_port D
     return false;
 }
 
-bool peer_to_peerTCP(int fd) {
-    int new_fd, n;
-    char buffer[64], filename[32], error_msg[32], syntax_msg[32];;
-    socklen_t addrlen;
-    string message;
-    ssize_t header_size, file_size;
-    struct sockaddr_in addr;
+string build_get_response(const string& line, string& filename) {
+    char name[32];
+    ssize_t file_size;
+    filename.clear();
 
-    cout << "\nPedido de peer para download iniciado.\n";
+    if (sscanf(line.c_str(), "GET %31s", name) != 1 || !is_file(string(name)))
+        return "RGT ERR\n";
 
-    addrlen = sizeof(addr);
-    if ((new_fd = accept(fd, (struct sockaddr*) &addr, &addrlen)) == -1) {
-        return false;
-    }
+    cout << "Ficheiro: " << name << endl;
 
-    snprintf(error_msg, sizeof(error_msg), "RGT NOK\n");
-    snprintf(syntax_msg, sizeof(syntax_msg), "RGT ERR\n");
-    if (!readTCP(new_fd, buffer, sizeof(buffer))) {
-        writeTCP(new_fd, syntax_msg);
-        close(new_fd);
-        return false;
-    }
+    if (!filesystem::exists(name))
+        return "RGT NOK\n";
 
-    if (sscanf(buffer, "GET %31s", filename) != 1 || !is_file(string(filename))) {
-        writeTCP(new_fd, syntax_msg);
-        close(new_fd);
-        return false;
-    }
+    std::ifstream file(name, std::ios::binary);
+    file_size = filesystem::file_size(name);
+    if (file_size < 0 || file_size > MAX_FILE_SIZE)
+        return "RGT NOK\n";
 
-    cout << "Ficheiro: " << filename << endl;
-
-
-    if (!(filesystem::exists(filename))) {
-        writeTCP(new_fd, error_msg); 
-        close(new_fd);
-        return false;
-    }
-
-    std::ifstream file(filename, std::ios::binary);
-    file_size = filesystem::file_size(filename);
-    if (file_size < 0 || file_size > MAX_FILE_SIZE) {
-        writeTCP(new_fd, error_msg);
-        close(new_fd);
-        return false;
-    }
-
-    message = "RGT OK " + to_string(file_size) + " ";
-    header_size = message.size();
-    message.resize(header_size + file_size);
-    if (!file.read(message.data() + header_size, file_size)) { 
-        writeTCP(new_fd, error_msg);
-        close(new_fd);
-        return false;
-    }
+    string message = "RGT OK " + to_string(file_size) + " ";
+    size_t header_size = message.size();
+    message.resize(header_size + static_cast<size_t>(file_size));
+    if (!file.read(message.data() + header_size, file_size))
+        return "RGT NOK\n";
     message.push_back('\n');
-
-    size_t sent = 0; 
-    while (sent < message.size()) {
-        n = write(new_fd, message.data() + sent, message.size() - sent);
-        if (n < 0 && errno == EINTR) continue;
-        if (n <= 0) {
-            perror("Erro escrita de ficheiro para peer\n");
-        }
-        sent += n;
-    }
-    close(new_fd);
-
-    cout << "Transferencia do ficheiro \"" << filename << "\" concluida." << endl; //Não sei se isto é preciso. ALTERAR
-
-    return sent == message.size();
+    filename = name;
+    return message;
 }
 
 void help() {

@@ -16,7 +16,7 @@ using namespace std;
 #define UDP_CLIENT 0
 #define TCP_CLIENT 1
 #define TCP_SERVER 2
-#define MAX_FILE_SIZE 10485760 // 10MB
+#define MAX_FILE_SIZE 10000000 // 10MB
 
 struct User {
     string UID;
@@ -26,13 +26,13 @@ struct User {
 };
 
 struct Ip_port {
-    char ip[16] = {"-1"};
-    char port[6] = {"-1"};
+    string ip = "-1";
+    string port = "-1";
 };
 
 bool only_digits(const char str[]);
 bool only_alnum(const char str[]);
-void argument_handler(int argc, char* argv[], string *peerport, string *DSIP, string *DSport);
+void argument_handler(int argc, char* argv[], string *peerport, Ip_port *DS);
 bool is_file(string filename);
 bool read_file(string& filename, char* Fdata, ssize_t size);
 bool write_file(string& filename, char* Fdata, ssize_t Fsize);

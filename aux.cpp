@@ -26,7 +26,7 @@ bool only_alnum(const char str[]) {
     return all_of(str, str + len, [](unsigned char c) {return isalnum(c);});
 }
 
-void argument_handler(int argc, char* argv[], string *peerport, string *DSIP, string *DSport) {
+void argument_handler(int argc, char* argv[], string *peerport, Ip_port *DS) {
     for(int i = 1; i < argc; i += 2) {
         if (!strcmp(argv[i], "-m")) {
             if (!only_digits(argv[i+1]) || atoi(argv[i+1]) < 1 || atoi(argv[i+1]) > 65535) {
@@ -36,10 +36,10 @@ void argument_handler(int argc, char* argv[], string *peerport, string *DSIP, st
             *peerport = argv[i+1];
         }
         else if (!strcmp(argv[i], "-n")) { 
-            *DSIP = argv[i+1]; // Não sei se é preciso fazer verificação aqui
+            DS->ip = argv[i+1]; // Não sei se é preciso fazer verificação aqui
         }
         else if (!strcmp(argv[i], "-p")) { 
-            *DSport = argv[i+1]; // Não sei se é preciso fazer verificação aqui
+            DS->port = argv[i+1]; // Não sei se é preciso fazer verificação aqui
         }
     }
 
@@ -47,8 +47,8 @@ void argument_handler(int argc, char* argv[], string *peerport, string *DSIP, st
         cerr << "Erro: Não foi fornecido peerport!" << endl;
         exit(-1);
     }
-    if (*DSIP == "") *DSIP = STANDARD_DSIP;
-    if (*DSport == "") *DSport = STANDARD_DSPORT;
+    if (DS->ip == "-1") DS->ip = STANDARD_DSIP;
+    if (DS->port == "-1") DS->port = STANDARD_DSPORT;
 }
 
 bool is_file(string filename) {
@@ -183,7 +183,6 @@ bool readTCP(int fd, char* buffer, size_t capacity) {
     return false;
 }
 
-
 void socket_innit(int mode, int* fd, struct timeval timeout, struct addrinfo** res, const char* port, const char* ip) {
     struct addrinfo hints;
     int errcode;
@@ -220,6 +219,11 @@ void socket_innit(int mode, int* fd, struct timeval timeout, struct addrinfo** r
         n = ::bind(*fd, (*res)->ai_addr, (*res)->ai_addrlen);
         if(n == -1) {
             cerr << "Erro: bind\n";
+            exit(-1);
+        }
+
+        if (listen(*fd, 5) == -1) {
+            cerr << "Erro: listen\n";
             exit(-1);
         }
     }

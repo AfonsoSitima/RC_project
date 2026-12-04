@@ -20,7 +20,7 @@ bool login(istringstream& iss, User* user, int fd, struct addrinfo *res) {
     char buffer[128], message[32], status[10];
     ssize_t n;
     struct sockaddr_in addr;
-    socklen_t addrlen;
+    socklen_t addrlen = sizeof(addr);
 
     if (user->login_state) {
         cerr << "Erro: Já tem a sessão iniciada!\n";
@@ -48,7 +48,7 @@ bool login(istringstream& iss, User* user, int fd, struct addrinfo *res) {
         cerr << "Erro: Não foi possível enviar o comando de login!" << endl;
         return false;
     } 
-    n = recvfrom(fd, buffer, 128, 0, (struct sockaddr*) &addr, &addrlen);
+    n = recvfrom(fd, buffer, sizeof(buffer) - 1, 0, (struct sockaddr*) &addr, &addrlen);
     if (n == -1) {
         cerr << "Erro: Não foi possível receber resposta do DS!" << endl;
         return false;
@@ -79,7 +79,7 @@ bool unregisterUser(istringstream& iss, User* user, int fd, struct addrinfo *res
     char buffer[128], message[32], status[10];
     ssize_t n;
     struct sockaddr_in addr;
-    socklen_t addrlen;
+    socklen_t addrlen = sizeof(addr);
 
     if (iss >> extra) {
         cerr << "Erro: Introduziu parametros a mais!\n";
@@ -95,8 +95,7 @@ bool unregisterUser(istringstream& iss, User* user, int fd, struct addrinfo *res
         cerr << "Erro: Não foi possível enviar o comando de unregister!" << endl;
         return false;
     }
-    n = recvfrom(fd, buffer, 128, 0, (struct sockaddr*) &addr, &addrlen);
-    // COMPARAR SE O ENDEREÇO QUE ENVIOU É O MESMO QUE ESTÁ A RECEBER
+    n = recvfrom(fd, buffer, sizeof(buffer) - 1, 0, (struct sockaddr*) &addr, &addrlen);
     if (n == -1) {
         cerr << "Erro: Não foi possível receber resposta do DS!" << endl;
         return false;
@@ -125,7 +124,7 @@ bool logout(istringstream& iss, User* user, int fd, struct addrinfo *res) {
     char buffer[128], message[32], status[10];
     ssize_t n;
     struct sockaddr_in addr;
-    socklen_t addrlen;
+    socklen_t addrlen = sizeof(addr);
 
     if (iss >> extra) {
         cerr << "Erro: Introduziu parametros a mais!" << endl;
@@ -143,8 +142,7 @@ bool logout(istringstream& iss, User* user, int fd, struct addrinfo *res) {
         return false;
     }
 
-    n = recvfrom(fd, buffer, 128, 0, (struct sockaddr*) &addr, &addrlen);
-    // COMPARAR SE O ENDEREÇO QUE ENVIOU É O MESMO QUE ESTÁ A RECEBER
+    n = recvfrom(fd, buffer, sizeof(buffer) - 1, 0, (struct sockaddr*) &addr, &addrlen);
     if (n == -1) {
         cerr << "Erro: Não foi possível receber resposta do DS!" << endl;
         return false;
@@ -175,7 +173,7 @@ bool logout(istringstream& iss, User* user, int fd, struct addrinfo *res) {
     return true;
 }
 
-bool exitUser(istringstream& iss, User* user, int fd, struct addrinfo *res, struct addrinfo *res_tcp, struct addrinfo *res_tcp_server, int fd_server) {
+bool exitUser(istringstream& iss, User* user, int fd, struct addrinfo *res, struct addrinfo *res_tcp_server, int fd_server) {
     string extra;
 
     if (iss >> extra) {
@@ -187,7 +185,6 @@ bool exitUser(istringstream& iss, User* user, int fd, struct addrinfo *res, stru
         return false;
     }
     freeaddrinfo(res);
-    freeaddrinfo(res_tcp);
     freeaddrinfo(res_tcp_server);
     close(fd);
     close(fd_server);
@@ -196,10 +193,10 @@ bool exitUser(istringstream& iss, User* user, int fd, struct addrinfo *res, stru
 
 bool publishFile(istringstream& iss, User* user, int fd, struct addrinfo *res) {
     string filename, label, extra;
-    char buffer[128], message[64], status[10]; //tive que aumentar o numero de char na message
+    char buffer[128], message[128], status[10]; //tive que aumentar o numero de char na message
     ssize_t n;
     struct sockaddr_in addr;
-    socklen_t addrlen;
+    socklen_t addrlen = sizeof(addr);
 
     if (!(iss >> filename >> label)) {
         cerr << "Erro: Não intruduziu todos os parametros necessários!" << endl;
@@ -241,7 +238,7 @@ bool publishFile(istringstream& iss, User* user, int fd, struct addrinfo *res) {
         return false;
     }
     
-    n = recvfrom(fd, buffer, 128, 0, (struct sockaddr*) &addr, &addrlen);
+    n = recvfrom(fd, buffer, sizeof(buffer) - 1, 0, (struct sockaddr*) &addr, &addrlen);
     if (n == -1) {
         cerr << "Erro: Não foi possível receber resposta do DS!" << endl;
         return false;
@@ -268,7 +265,7 @@ bool removeFile(istringstream& iss, User* user, int fd, struct addrinfo *res) {
     char buffer[128], message[64], status[10]; //tive que aumentar o numero de char na message
     ssize_t n;
     struct sockaddr_in addr;
-    socklen_t addrlen;
+    socklen_t addrlen = sizeof(addr);
 
     if (!(iss >> filename)) {
         cerr << "Erro: Não intruduziu todos os parametros necessários!" << endl;
@@ -294,7 +291,7 @@ bool removeFile(istringstream& iss, User* user, int fd, struct addrinfo *res) {
         return false;
     }
     
-    n = recvfrom(fd, buffer, 128, 0, (struct sockaddr*) &addr, &addrlen);
+    n = recvfrom(fd, buffer, sizeof(buffer) - 1, 0, (struct sockaddr*) &addr, &addrlen);
     if (n == -1) {
         cerr << "Erro: Não foi possível receber resposta do DS!" << endl;
         return false;
@@ -319,9 +316,9 @@ bool removeFile(istringstream& iss, User* user, int fd, struct addrinfo *res) {
 bool list(istringstream& iss, int fd, struct addrinfo *res) {
     string extra;
     ssize_t n;
-    char buffer[5000], status[10], files[1024];
+    char buffer[1500], status[10];
     struct sockaddr_in addr;
-    socklen_t addrlen;
+    socklen_t addrlen = sizeof(addr);
 
     if (iss >> extra) {
         cerr << "Erro: Introduziu parametros a mais!\n";
@@ -335,7 +332,7 @@ bool list(istringstream& iss, int fd, struct addrinfo *res) {
         return false;
     }
 
-    n = recvfrom(fd, buffer, 1024, 0, (struct sockaddr*) &addr, &addrlen);
+    n = recvfrom(fd, buffer, sizeof(buffer)-1, 0, (struct sockaddr*) &addr, &addrlen);
     if (n == -1) {
         cerr << "Erro: Não foi possível receber resposta do DS!" << endl;
         return false;
@@ -365,9 +362,10 @@ bool list(istringstream& iss, int fd, struct addrinfo *res) {
     return true;
 }
 
-bool versions(istringstream& iss, struct addrinfo *res, int mode, string *UID_out) {
+bool versions(istringstream& iss, Ip_port DS, int mode, string *UID_out) {
     string filename, extra, status, UID, Fsize, label, publication_time, availability, ign;
-    ssize_t n, i;
+    ssize_t n;
+    struct addrinfo *res;
     char message[64], buffer[1024];
     int fd;
     struct timeval timeout = {TIMEOUT, 0};
@@ -386,22 +384,12 @@ bool versions(istringstream& iss, struct addrinfo *res, int mode, string *UID_ou
 
     if (!is_file(filename)) {return false;}
 
-    fd = socket(AF_INET, SOCK_STREAM, 0);
-    if (fd == -1) {
-        cerr << "Erro: Criação de socket TCP não foi bem sucedida!" << endl;
-        exit(-1);
-    }
-
-    if (setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof(timeout)) == -1 ||
-        setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &timeout, sizeof(timeout)) == -1) {
-        cerr << "Erro: Definição de timeout do socket TCP não foi bem sucedida!\n";
-        close(fd);
-        return false;
-    }
+    socket_innit(TCP_CLIENT, &fd, timeout, &res, DS.port.c_str(), DS.ip.c_str());
 
     n = connect(fd, res->ai_addr, res->ai_addrlen);
     if (n == -1) {
         cerr << "Erro: Não foi possível estabelecer ligação com o DS.\n";
+        freeaddrinfo(res);
         close(fd);
         return false;
     }
@@ -409,18 +397,21 @@ bool versions(istringstream& iss, struct addrinfo *res, int mode, string *UID_ou
     snprintf(message, sizeof(message), "VRS %s\n", filename.c_str());
     if (!writeTCP(fd, message)) {
         cerr << "Where: Erro writeTCP\n";
+        freeaddrinfo(res);
         close(fd);
         return false;
     }
 
     if (!readTCP(fd, buffer, sizeof(buffer))) {
         cerr << "Where: Erro readTCP\n";
+        freeaddrinfo(res);
         close(fd);
         return false;
     }
 
     if (!strcmp(buffer, "ERR")) {
         cerr << "Erro: Comunicação com o servidor não foi bem sucedida!\n";
+        freeaddrinfo(res);
         close(fd);
         return false;
     }
@@ -436,6 +427,7 @@ bool versions(istringstream& iss, struct addrinfo *res, int mode, string *UID_ou
             } else {
                 if (availability == "AVL") {
                     *UID_out = UID;
+                    freeaddrinfo(res);
                     close(fd);
                     return true;
                 }
@@ -445,32 +437,32 @@ bool versions(istringstream& iss, struct addrinfo *res, int mode, string *UID_ou
     else if (status == "NOK") cout << "Nenhum peer disponível para o ficheiro: " << filename << endl;
     else if (status == "ERR") cout << "Erro de sintax no comando enviado.\n";
 
-
+    freeaddrinfo(res);
     close(fd);
     return true;
 
 }
 
-Ip_port where(int fd, struct addrinfo *res, string filename) {
+Ip_port where(int fd, struct addrinfo *res, string filename, Ip_port DS) {
     string UID;
-    char buffer[128], message[32], status[10];
+    char buffer[128], message[64], status[10], ip[16], port[8];
     Ip_port ip_port;
     ssize_t n;
     struct sockaddr_in addr;
-    socklen_t addrlen;
+    socklen_t addrlen = sizeof(addr);
 
     if (!is_file(filename)) return ip_port; // Verificar como fazer throw de exceptions, pode ser mais interessante
 
     istringstream filename_iss(filename);
 
-    versions(filename_iss, res, 1, &UID);
+    versions(filename_iss, DS, 1, &UID);
 
     if (UID.length() != 6 || !only_digits(UID.c_str())) {
         cerr << "Erro: UID inválido!" << endl;
         return ip_port;
     } 
 
-    snprintf(message, sizeof(message), "WHR %s %s \n", filename.c_str(), UID.c_str());
+    snprintf(message, sizeof(message), "WHR %s %s\n", filename.c_str(), UID.c_str());
 
     n = sendto(fd, message, strlen(message), 0, res->ai_addr, res->ai_addrlen);
     if (n == -1) {
@@ -478,7 +470,7 @@ Ip_port where(int fd, struct addrinfo *res, string filename) {
         return ip_port;
     } 
 
-    n = recvfrom(fd, buffer, 128, 0, (struct sockaddr*) &addr, &addrlen);
+    n = recvfrom(fd, buffer, sizeof(buffer) - 1, 0, (struct sockaddr*) &addr, &addrlen);
     if (n == -1) {
         cerr << "Erro: Não foi possível receber resposta do DS!" << endl;
         return ip_port;
@@ -490,8 +482,10 @@ Ip_port where(int fd, struct addrinfo *res, string filename) {
         return ip_port;
     }
 
-    sscanf(buffer, "RWH %s %s %s", status, ip_port.ip, ip_port.port);
+    sscanf(buffer, "RWH %s %s %s", status, ip, port);
     if (!strcmp(status, "OK")) {
+        ip_port.ip = ip;
+        ip_port.port = port;
         //cout << "Ficheiro disponível no ip e porta " << ip_port.ip << ":" << ip_port.port << endl; //Remover quando estiver tudo bem
         return ip_port;
     }
@@ -500,9 +494,9 @@ Ip_port where(int fd, struct addrinfo *res, string filename) {
     return ip_port;
 }
 
-bool getFile(istringstream& iss, int fd_udp, struct addrinfo *res_udp) {
+bool getFile(istringstream& iss, int fd_udp, struct addrinfo *res_udp, Ip_port DS) {
     string filename, extra, label, publication_time, availability, ign;
-    ssize_t n, Fsize;
+    ssize_t n, Fsize, total = 0;
     struct addrinfo *res_tcp;
     char message[64], status[8], Fdata[10240];
     string buffer;
@@ -522,16 +516,14 @@ bool getFile(istringstream& iss, int fd_udp, struct addrinfo *res_udp) {
 
     if (!is_file(filename)) {return false;}
 
-    ip_port = where(fd_udp, res_udp, filename); // encontrar o UID dentro do where
-    if (!strcmp(ip_port.ip, "-1") || !strcmp(ip_port.port, "-1")) {
+    ip_port = where(fd_udp, res_udp, filename, DS); // encontrar o UID dentro do where
+    if (!strcmp(ip_port.ip.c_str(), "-1") || !strcmp(ip_port.port.c_str(), "-1")) {
         cerr << "Ficheiro não disponível\n";
         return false;
     }
 
-    //Testar localmente
-    socket_innit(TCP_CLIENT, &fd_tcp, timeout, &res_tcp, ip_port.port, ip_port.ip);
+    socket_innit(TCP_CLIENT, &fd_tcp, timeout, &res_tcp, ip_port.port.c_str(), ip_port.ip.c_str());
 
-    //Teste local
     n = connect(fd_tcp, res_tcp->ai_addr, res_tcp->ai_addrlen);
     freeaddrinfo(res_tcp);
     if (n == -1) {
@@ -546,8 +538,9 @@ bool getFile(istringstream& iss, int fd_udp, struct addrinfo *res_udp) {
         return false;
     }
 
-    while (true) { 
-        n = read(fd_tcp, Fdata, sizeof(Fdata));
+    while (true) {
+        char c;
+        n = read(fd_tcp, &c, 1);
         if (n < 0 && errno == EINTR) continue;
         if (n < 0) {
             perror("getFile: leitura da resposta");
@@ -556,22 +549,53 @@ bool getFile(istringstream& iss, int fd_udp, struct addrinfo *res_udp) {
         }
         if (n == 0) break;
 
-        buffer.append(Fdata, n);
-        if (buffer.size() > MAX_FILE_SIZE + 64) {
+        buffer.push_back(c);
+        if (c == '\n') break;
+
+        if (c == ' ' && buffer.size() > 7 && buffer.compare(0, 7, "RGT OK ") == 0) {
+            size_t k = 7;
+            while (k < buffer.size() - 1 && buffer[k] >= '0' && buffer[k] <= '9') k++;
+            if (k == buffer.size() - 1) break;
+        }
+
+        if (buffer.size() > 64) {
             cerr << "Resposta do peer demasiado longa.\n";
             close(fd_tcp);
             return false;
         }
     }
-    
+
+    if (buffer.size() > 7 && buffer.compare(0, 7, "RGT OK ") == 0 && buffer.back() == ' ') {
+        int offset = 0;
+        if (sscanf(buffer.c_str(), "RGT OK %zd%n", &Fsize, &offset) == 1 &&
+            Fsize >= 0 && Fsize <= MAX_FILE_SIZE &&
+            (size_t)offset + 1 == buffer.size() && buffer[offset] == ' ') {
+            size_t remainder = (size_t)Fsize + 1;
+            while (remainder > 0) {
+                size_t chunk = remainder < sizeof(Fdata) ? remainder : sizeof(Fdata);
+                n = read(fd_tcp, Fdata, chunk);
+                if (n < 0 && errno == EINTR) continue;
+                if (n < 0) {
+                    perror("getFile: leitura da resposta");
+                    close(fd_tcp);
+                    return false;
+                }
+                if (n == 0) break;
+                buffer.append(Fdata, n);
+                remainder -= n;
+            }
+        }
+    }
+
     close(fd_tcp);
-    if (sscanf(buffer.c_str(), "RGT %7s", status) != 1) {
+    if (sscanf(buffer.c_str(), "RGT %s", status) != 1) {
         cerr << "Resposta do peer vazia ou inválida.\n";
         return false;
     }
 
     if (!strcmp(status, "OK")) {
         int offset = 0;
+
         if (sscanf(buffer.c_str(), "RGT OK %zd%n", &Fsize, &offset) != 1 ||
             Fsize < 0 || Fsize > MAX_FILE_SIZE) {
             cout << "Erro na passagem do comando enviado.\n";
@@ -605,46 +629,11 @@ bool getFile(istringstream& iss, int fd_udp, struct addrinfo *res_udp) {
 
 bool peer_to_peerTCP(int fd) {
     int new_fd, n;
-    char buffer[64], filename[32], erro_msg[32];
+    char buffer[64], filename[32], error_msg[32], syntax_msg[32];;
     socklen_t addrlen;
     string message;
     ssize_t header_size, file_size;
     struct sockaddr_in addr;
-    
-    /*fd = socket(AF_INET, SOCK_STREAM, 0);
-    if (fd == -1) {
-        cerr << "Erro: Criação de socket UDP não foi bem sucedida!" << endl;
-        exit(-1);
-    }
-
-    if (setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof(timeout)) == -1 ||
-        setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &timeout, sizeof(timeout)) == -1) {
-        cerr << "Erro: Definição de timeout do socket TCP não foi bem sucedida!\n";
-        close(fd);
-        return false;
-    }
-
-    memset(&hints,0,sizeof hints); 
-    hints.ai_family=AF_INET;
-    hints.ai_socktype=SOCK_STREAM;
-    hints.ai_flags=AI_PASSIVE;
-
-    errcode = getaddrinfo(NULL, user->peerport.c_str(), &hints, &res);
-    if(errcode!=0) {
-        cerr << "Erro: errcode\n";
-        exit(-1);
-    }
-
-    n = ::bind(fd, res->ai_addr, res->ai_addrlen);
-    if (n == -1) {
-        cerr << "Erro: bind\n";
-        exit(-1);
-    }
-
-    if (listen(fd, 5) == -1) {
-        cerr << "Erro: listen\n";
-        exit(-1);
-    }*/
 
     cout << "\nPedido de peer para download iniciado.\n";
 
@@ -653,14 +642,16 @@ bool peer_to_peerTCP(int fd) {
         return false;
     }
 
-    snprintf(erro_msg, sizeof(erro_msg), "RGT NOK\n");
+    snprintf(error_msg, sizeof(error_msg), "RGT NOK\n");
+    snprintf(syntax_msg, sizeof(syntax_msg), "RGT ERR\n");
     if (!readTCP(new_fd, buffer, sizeof(buffer))) {
+        writeTCP(new_fd, syntax_msg);
         close(new_fd);
         return false;
     }
 
-    if (sscanf(buffer, "GET %s\n", filename) != 1 || !is_file(string(filename))) {
-        writeTCP(new_fd, erro_msg);
+    if (sscanf(buffer, "GET %31s", filename) != 1 || !is_file(string(filename))) {
+        writeTCP(new_fd, syntax_msg);
         close(new_fd);
         return false;
     }
@@ -669,8 +660,7 @@ bool peer_to_peerTCP(int fd) {
 
 
     if (!(filesystem::exists(filename))) {
-        //cerr << "Erro: File não existe!" << endl; //Não vale a pena escrever no STDOUT se o erro foi do pedido TCP
-        writeTCP(new_fd, erro_msg); // adicionar if para os erros
+        writeTCP(new_fd, error_msg); 
         close(new_fd);
         return false;
     }
@@ -678,7 +668,7 @@ bool peer_to_peerTCP(int fd) {
     std::ifstream file(filename, std::ios::binary);
     file_size = filesystem::file_size(filename);
     if (file_size < 0 || file_size > MAX_FILE_SIZE) {
-        writeTCP(new_fd, erro_msg);
+        writeTCP(new_fd, error_msg);
         close(new_fd);
         return false;
     }
@@ -687,7 +677,7 @@ bool peer_to_peerTCP(int fd) {
     header_size = message.size();
     message.resize(header_size + file_size);
     if (!file.read(message.data() + header_size, file_size)) { 
-        writeTCP(new_fd, erro_msg);
+        writeTCP(new_fd, error_msg);
         close(new_fd);
         return false;
     }

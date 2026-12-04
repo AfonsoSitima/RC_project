@@ -23,10 +23,9 @@ void handle_sigint(int signo) {
 
 int main(int argc, char* argv[]) {
     struct User user;
-    string DSIP;
-    string DSport;
-    int fd, errcode, fd_tcp_server, out_fds, max_fd;
-    struct addrinfo hints, *res, *res_tcp, *res_tcp_server;
+    Ip_port DS;
+    int fd, fd_tcp_server, out_fds, max_fd;
+    struct addrinfo *res, *res_tcp_server;
     string input, command;
     fd_set inputs, testfds;
 
@@ -43,26 +42,11 @@ int main(int argc, char* argv[]) {
 
     signal(SIGPIPE, SIG_IGN);
 
-    argument_handler(argc, argv, &user.peerport, &DSIP, &DSport);
+    argument_handler(argc, argv, &user.peerport, &DS);
 
-    socket_innit(UDP_CLIENT, &fd, timeout, &res, DSport.c_str(), DSIP.c_str());
+    socket_innit(UDP_CLIENT, &fd, timeout, &res, DS.port.c_str(), DS.ip.c_str());
 
-    socket_innit(TCP_SERVER, &fd_tcp_server, timeout, &res_tcp_server, user.peerport.c_str(), NULL); //Não estou a conseguir criar socket tcp
-    
-    if (listen(fd_tcp_server, 5) == -1) {       // Põe o servidor TCP à escuta
-        cerr << "Erro: listen\n";
-        exit(-1);
-    }
-
-    memset(&hints,0,sizeof hints); 
-    hints.ai_family=AF_INET;
-    hints.ai_socktype=SOCK_STREAM;
-
-    errcode=getaddrinfo(DSIP.c_str(), DSport.c_str(), &hints, &res_tcp); 
-    if(errcode!=0) {
-        cerr << "Erro: errcode\n";
-        exit(-1);
-    }
+    socket_innit(TCP_SERVER, &fd_tcp_server, timeout, &res_tcp_server, user.peerport.c_str(), NULL);
 
     max_fd = max(STDIN_FILENO, fd_tcp_server) + 1;
 
@@ -79,7 +63,6 @@ int main(int argc, char* argv[]) {
 
         if (sigint_received) {
                 freeaddrinfo(res);
-                freeaddrinfo(res_tcp);
                 freeaddrinfo(res_tcp_server);
                 close(fd);
                 close(fd_tcp_server);
@@ -108,7 +91,7 @@ int main(int argc, char* argv[]) {
                 logout(iss, &user, fd, res);
             } 
             else if (command == "exit") {
-                if (exitUser(iss, &user, fd, res, res_tcp, res_tcp_server, fd_tcp_server)) break;
+                if (exitUser(iss, &user, fd, res, res_tcp_server, fd_tcp_server)) break;
             }
             else if (command == "publish") {
                 publishFile(iss, &user, fd, res);
@@ -120,10 +103,10 @@ int main(int argc, char* argv[]) {
                 list(iss, fd, res);
             }
             else if (command == "versions") {
-                versions(iss, res_tcp);
+                versions(iss, DS);
             }
             else if (command == "get") {
-                getFile(iss, fd, res);
+                getFile(iss, fd, res, DS);
             }
             else help(); 
         } else if (FD_ISSET(fd_tcp_server, &testfds)) {

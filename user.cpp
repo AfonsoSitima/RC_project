@@ -41,6 +41,7 @@ int main(int argc, char* argv[]) {
     }
 
     signal(SIGPIPE, SIG_IGN);
+    signal(SIGCHLD, SIG_IGN); // Recolhe automaticamente os filhos das transferências.
 
     argument_handler(argc, argv, &user.peerport, &DS);
 
@@ -110,7 +111,7 @@ int main(int argc, char* argv[]) {
             }
             else help(); 
         } else if (FD_ISSET(fd_tcp_server, &testfds)) {
-            peer_to_peerTCP(fd_tcp_server);
+            peer_to_peerTCP(fd_tcp_server, fd);
         }
     }
 }

@@ -12,7 +12,7 @@ using namespace std;
 // #define STANDARD_DSIP "192.168.1.1" // No LT5
 #define STANDARD_DSPORT "59000" //Change port number
 #define TIMEOUT 5
-#define TCP_PTP_TIMEOUT 1
+#define TCP_PTP_TIMEOUT 5
 #define UDP_CLIENT 0
 #define TCP_CLIENT 1
 #define TCP_SERVER 2

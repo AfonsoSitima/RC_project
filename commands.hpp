@@ -23,7 +23,7 @@ bool list(istringstream& iss, int fd, struct addrinfo *res);
 bool versions(istringstream& iss, Ip_port DS, int mode = 0, string *UID_out = nullptr);
 Ip_port where(int fd, struct addrinfo *res, string filename, Ip_port DS);
 bool getFile(istringstream& iss, int fd, struct addrinfo *res, Ip_port DS);
-bool peer_to_peerTCP(int fd);
+bool peer_to_peerTCP(int fd_server, int fd_udp);
 void help();
 
 #endif

@@ -231,7 +231,18 @@ bool publishFile(istringstream& iss, User* user, int fd, struct addrinfo *res) {
         }
     }
 
-    snprintf(message, sizeof(message), "PUB %s %s %s %ju %s\n", user->UID.c_str(), user->password.c_str(), filename.c_str(), filesystem::file_size(filename), label.c_str());
+    std::error_code error;
+    ssize_t file_size = filesystem::file_size(filename, error);
+    if (error) {
+        cerr << "Erro: Não foi possível obter o tamanho do ficheiro!" << endl;
+        return false;
+    }
+    if (file_size > MAX_FILE_SIZE) {
+        cerr << "Erro: O ficheiro excede o limite de " << MAX_FILE_SIZE << " bytes!" << endl;
+        return false;
+    }
+
+    snprintf(message, sizeof(message), "PUB %s %s %s %ju %s\n", user->UID.c_str(), user->password.c_str(), filename.c_str(), file_size, label.c_str());
     n = sendto(fd, message, strlen(message), 0, res->ai_addr, res->ai_addrlen);
     if (n == -1) {
         cerr << "Erro: Não foi possível enviar o comando de login!" << endl;
@@ -501,7 +512,7 @@ bool getFile(istringstream& iss, int fd_udp, struct addrinfo *res_udp, Ip_port D
     char message[64], status[8], Fdata[10240];
     string buffer;
     int fd_tcp;
-    struct timeval timeout = {TIMEOUT, 0};
+    struct timeval timeout = {TCP_PTP_TIMEOUT, 0};
     Ip_port ip_port;
 
     if (!(iss >> filename)) {
@@ -627,20 +638,13 @@ bool getFile(istringstream& iss, int fd_udp, struct addrinfo *res_udp, Ip_port D
     return false;
 }
 
-bool peer_to_peerTCP(int fd) {
-    int new_fd, n;
-    char buffer[64], filename[32], error_msg[32], syntax_msg[32];;
-    socklen_t addrlen;
+static bool send_file_peer(int new_fd) {
+    ssize_t n;
+    char buffer[64], filename[32], error_msg[32], syntax_msg[32];
     string message;
     ssize_t header_size, file_size;
-    struct sockaddr_in addr;
 
     cout << "\nPedido de peer para download iniciado.\n";
-
-    addrlen = sizeof(addr);
-    if ((new_fd = accept(fd, (struct sockaddr*) &addr, &addrlen)) == -1) {
-        return false;
-    }
 
     snprintf(error_msg, sizeof(error_msg), "RGT NOK\n");
     snprintf(syntax_msg, sizeof(syntax_msg), "RGT ERR\n");
@@ -688,7 +692,9 @@ bool peer_to_peerTCP(int fd) {
         n = write(new_fd, message.data() + sent, message.size() - sent);
         if (n < 0 && errno == EINTR) continue;
         if (n <= 0) {
-            perror("Erro escrita de ficheiro para peer\n");
+            perror("Erro escrita de ficheiro para peer");
+            close(new_fd);
+            return false;
         }
         sent += n;
     }
@@ -697,6 +703,32 @@ bool peer_to_peerTCP(int fd) {
     cout << "Transferencia do ficheiro \"" << filename << "\" concluida." << endl; //Não sei se isto é preciso. ALTERAR
 
     return sent == message.size();
+}
+
+bool peer_to_peerTCP(int fd_server, int fd_udp) { // Se for interrompido (EINTR), o filho tenta novamente
+    int fd_peer = accept(fd_server, NULL, NULL);
+    if (fd_peer == -1) return false;
+
+    struct timeval timeout = {TCP_PTP_TIMEOUT, 0};
+    if (setsockopt(fd_peer, SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof(timeout)) == -1 ||
+        setsockopt(fd_peer, SOL_SOCKET, SO_SNDTIMEO, &timeout, sizeof(timeout)) == -1) {
+        perror("peer_to_peerTCP: timeout");
+        close(fd_peer);
+        return false;
+    }
+
+    pid_t child = fork();
+    if (child == 0) {
+        close(fd_server);
+        close(fd_udp);
+        _exit(send_file_peer(fd_peer) ? 0 : 1);
+    }
+    close(fd_peer);
+    if (child == -1) {
+        perror("fork");
+        return false;
+    }
+    return true;
 }
 
 void help() {

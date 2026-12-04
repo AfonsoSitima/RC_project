@@ -700,7 +700,7 @@ static bool send_file_peer(int new_fd) {
     }
     close(new_fd);
 
-    cout << "Transferencia do ficheiro \"" << filename << "\" concluida." << endl; //Não sei se isto é preciso. ALTERAR
+    cout << "Transferencia do ficheiro \"" << filename << "\" concluida." << endl;
     cout << ">>> ";
 
     return sent == message.size();

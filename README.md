@@ -6,7 +6,7 @@ Grupo 77
     
     Afonso Sítima - 114018
 
-    Tiago Jesus — 
+    Tiago Jesus — 114676
 
 Organização dos ficheiros:
     
@@ -32,7 +32,7 @@ Compilar:
 
 Correr:
     
-    ./user -m 58001 -n <IP do DS> -p <porta do DS>.
+    ./user -m <peerport> -n <DSIP> -p <DSport>.
 
 
 Comandos:
